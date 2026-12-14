@@ -64,6 +64,9 @@ test('four session series show client brief and realization', async ({ page }) =
     await expect(card.getByRole('button')).toHaveCount(2)
     await expect(card.getByRole('button', { name: 'Open series' })).toBeVisible()
   }
+  await cards.first().getByRole('button', { name: 'Open series' }).click()
+  await expect(page.getByRole('dialog', { name: 'Paris, en mouvement' })).toBeVisible()
+  await page.keyboard.press('Escape')
 })
 
 test('series viewer supports deep links, focus, navigation and escape close', async ({ page }) => {
@@ -85,6 +88,33 @@ test('series viewer supports deep links, focus, navigation and escape close', as
   await expect(page.locator('.viewer')).toHaveCount(0)
   expect(page.url()).not.toContain('#case/')
 })
+
+for (const [lang, button] of [['fr', 'Français'], ['en', 'English'], ['uk', 'Українська'], ['ru', 'Русский']] as const) {
+  test(`${lang}: section headings never break inside a word at 320px`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 })
+    await page.goto(url)
+    await page.getByRole('button', { name: button, exact: true }).click()
+    for (const selector of ['#about-title', '#cases-title']) {
+      const heading = page.locator(selector)
+      await heading.scrollIntoViewIfNeeded()
+      const broken = await heading.evaluate((element) => {
+        const range = document.createRange()
+        const words = element.textContent!.split(/\s+/).filter(Boolean)
+        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+        const node = walker.nextNode() as Text
+        let offset = 0
+        return words.some((word) => {
+          const start = node.data.indexOf(word, offset)
+          offset = start + word.length
+          range.setStart(node, start)
+          range.setEnd(node, offset)
+          return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size > 1
+        })
+      })
+      expect(broken, `${selector} breaks a word in ${lang}`).toBe(false)
+    }
+  })
+}
 
 const localizedAbout = {
   fr: ['Français', 'Photographe à Paris et en Normandie'],
