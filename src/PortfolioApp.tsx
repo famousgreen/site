@@ -10,11 +10,11 @@ import './App.css'
 const shootIds: ShootType[] = ['individual', 'couple', 'family', 'reportage']
 const minDate = new Date().toISOString().slice(0, 10)
 const canonicalOrigin = 'https://hannachauvat.fr'
-const blogUi: Record<Lang, { journal: string; heading: string; all: string }> = {
-  fr: { journal: 'Journal', heading: 'Notes sur la lumière, les lieux et les personnes.', all: 'Tous les articles' },
-  en: { journal: 'Journal', heading: 'Notes on light, places and people.', all: 'All articles' },
-  uk: { journal: 'Журнал', heading: 'Нотатки про світло, місця та людей.', all: 'Усі статті' },
-  ru: { journal: 'Журнал', heading: 'Заметки о свете, местах и людях.', all: 'Все статьи' },
+const blogUi: Record<Lang, { journal: string; heading: string; all: string; languageNote: string }> = {
+  fr: { journal: 'Journal', heading: 'Notes sur la lumière, les lieux et les personnes.', all: 'Tous les articles', languageNote: 'Articles publiés en français.' },
+  en: { journal: 'Journal', heading: 'Notes on light, places and people.', all: 'All articles', languageNote: 'Articles are published in French.' },
+  uk: { journal: 'Журнал', heading: 'Нотатки про світло, місця та людей.', all: 'Усі статті', languageNote: 'Статті опубліковані французькою.' },
+  ru: { journal: 'Журнал', heading: 'Заметки о свете, местах и людях.', all: 'Все статьи', languageNote: 'Статьи опубликованы на французском.' },
 }
 
 const heroPhotos = ['hero-editorial', 'hero-intimate', 'hero-couple', 'hero-family']
@@ -277,7 +277,7 @@ function BlogIndex({ t, lang, onLang }: { t: Dict; lang: Lang; onLang: (lang: La
   return (
     <BlogShell t={t} lang={lang} onLang={onLang}>
       <Seo title="Journal photo à Paris et en Normandie | Hanna Chauvat" description="Conseils de terrain sur le portrait, les séances couple et le mariage à Paris et en Normandie." path="/blog" />
-      <header className="blog-hero"><p className="label">{ui.journal}</p><h1>{ui.heading}</h1></header>
+      <header className="blog-hero"><p className="label">{ui.journal}</p><h1>{ui.heading}</h1><p className="blog-language-note">{ui.languageNote}</p></header>
       <div className="blog-list">
         {posts.map((post, index) => <article key={post.slug}><span>0{index + 1}</span><div><time dateTime={post.date}>{new Date(post.date).toLocaleDateString('fr-FR')}</time><h2><a href={`/blog/${post.slug}`}>{post.title}</a></h2><p>{post.description}</p></div></article>)}
       </div>

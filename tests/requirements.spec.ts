@@ -47,13 +47,39 @@ test('booking requires privacy consent and keeps Telegram-compatible fields', as
   await expect(dialog.locator('input[name="name"]')).toBeFocused()
 })
 
-for (const width of [320, 768, 1440]) {
+for (const width of [320, 390, 768, 1440]) {
   test(`portfolio and blog have no horizontal overflow at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     for (const route of ['/', '/blog']) {
       await page.goto(`${url}${route}`)
       const sizes = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }))
       expect(sizes.scroll).toBeLessThanOrEqual(sizes.client)
+      if (route === '/' && width < 700) {
+        const gap = await page.evaluate(() => {
+          const photos = document.querySelector('.photo-grid')!.getBoundingClientRect()
+          const shoots = document.querySelector('.work > .label')!.getBoundingClientRect()
+          return shoots.top - photos.bottom
+        })
+        expect(gap).toBeLessThanOrEqual(80)
+      }
+    }
+  })
+}
+
+for (const width of [320, 390, 768]) {
+  test(`horizontal photo strips load lazy images after interaction at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto(url)
+    const strips = page.locator('.photo-grid, .shoot-rail')
+    for (let index = 0; index < await strips.count(); index += 1) {
+      const strip = strips.nth(index)
+      await strip.scrollIntoViewIfNeeded()
+      const images = strip.locator('img')
+      for (let imageIndex = 0; imageIndex < await images.count(); imageIndex += 1) {
+        const image = images.nth(imageIndex)
+        await image.scrollIntoViewIfNeeded()
+        await expect.poll(() => image.evaluate((element) => element.complete && element.naturalWidth > 0)).toBe(true)
+      }
     }
   })
 }
@@ -61,6 +87,7 @@ for (const width of [320, 768, 1440]) {
 test('blog index and all article routes expose canonical metadata and JSON-LD', async ({ page }) => {
   await page.goto(`${url}/blog`)
   await expect(page.locator('.blog-list article')).toHaveCount(4)
+  await expect(page.locator('.blog-language-note')).toHaveText('Articles are published in French.')
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://hannachauvat.fr/blog')
   const slugs = ['ou-faire-seance-photo-paris', 'lumiere-normandie-portrait', 'seance-photo-couple-paris', 'mariage-intime-normandie']
   for (const slug of slugs) {
@@ -68,7 +95,7 @@ test('blog index and all article routes expose canonical metadata and JSON-LD', 
     await expect(page.locator('.blog-article h1')).not.toBeEmpty()
     await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /.+/)
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `https://hannachauvat.fr/blog/${slug}`)
-    const json = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent() ?? '{}')
+    const json = JSON.parse(await page.locator('#page-jsonld').textContent() ?? '{}')
     expect(json['@type']).toBe('BlogPosting')
   }
 })
