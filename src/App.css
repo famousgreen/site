@@ -1165,3 +1165,11 @@ footer nav { display: grid; gap: 8px; }
   .blog-list { padding-inline: 40px; }
   .blog-list article { grid-template-columns: 80px minmax(0, 1fr); padding: 48px 0; }
 }
+
+.hp-field {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}

@@ -47,6 +47,30 @@ test('booking requires privacy consent and keeps Telegram-compatible fields', as
   await expect(dialog.locator('input[name="name"]')).toBeFocused()
 })
 
+test('booking honeypot is invisible and unreachable, and submit still succeeds with timing metadata', async ({ page }) => {
+  let sent: Record<string, unknown> | null = null
+  await page.route('**/api/booking', async (route) => {
+    sent = route.request().postDataJSON()
+    await route.fulfill({ status: 201, contentType: 'application/json', body: '{"ok":true}' })
+  })
+  await page.goto(url)
+  await page.getByRole('button', { name: 'Book a shoot' }).first().click()
+  const dialog = page.getByRole('dialog')
+  const trap = dialog.locator('input[name="website"]')
+  await expect(trap).toHaveAttribute('tabindex', '-1')
+  await expect(trap).toHaveAttribute('autocomplete', 'off')
+  expect(await trap.evaluate((node) => node.closest('[aria-hidden="true"]') !== null)).toBe(true)
+  await page.waitForTimeout(1_000)
+  await dialog.locator('input[name="name"]').fill('Anna Test')
+  await dialog.locator('input[name="contact"]').fill('@anna_test')
+  await dialog.locator('input[name="date"]').fill('2027-06-01')
+  await dialog.locator('input[name="consent"]').check()
+  await dialog.locator('button[type="submit"]').click()
+  await expect(dialog.getByRole('button').last()).toBeVisible()
+  expect(sent).toMatchObject({ website: '', name: 'Anna Test' })
+  expect(Number((sent as unknown as { elapsedMs: number }).elapsedMs)).toBeGreaterThanOrEqual(800)
+})
+
 for (const width of [320, 390, 768, 1440]) {
   test(`portfolio and blog have no horizontal overflow at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })

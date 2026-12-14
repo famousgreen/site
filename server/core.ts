@@ -1,5 +1,7 @@
 import process from 'node:process'
 import { randomUUID, timingSafeEqual } from 'node:crypto'
+import { isIP } from 'node:net'
+import { bookingFingerprint, checkRate, findDuplicate, forgetBooking, looksAutomated, rememberBooking } from './guard.js'
 
 export type Result = { status: number; body: object }
 
@@ -347,12 +349,38 @@ export const resetPollingState = () => {
   seenUpdates.clear()
 }
 
-const DEFAULT_PUBLIC_URL = 'https://paris-photographer.apps.grok.bot'
-
-export const webhookUrl = () =>
-  process.env.TELEGRAM_WEBHOOK_URL || `${(process.env.APP_PUBLIC_URL || DEFAULT_PUBLIC_URL).replace(/\/$/, '')}/api/telegram/webhook`
-
+const WEBHOOK_PATH = '/api/telegram/webhook'
 const WEBHOOK_UPDATES = ['callback_query']
+
+export const trustedOrigin = (value: string | null | undefined): string | null => {
+  if (!value) return null
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    return null
+  }
+  const host = url.hostname
+  const publicName = host.includes('.') && !host.endsWith('.local') && !host.endsWith('.internal') && !isIP(host.replace(/^\[|\]$/g, ''))
+  if (url.protocol !== 'https:' || url.username || url.password || url.port || host === 'localhost' || !publicName) return null
+  return url.origin
+}
+
+export const requestOrigin = (request: Request): string | null => trustedOrigin(request.url)
+
+const explicitWebhookUrl = (): string | null => {
+  const full = process.env.TELEGRAM_WEBHOOK_URL
+  if (full) {
+    const origin = trustedOrigin(full)
+    if (!origin) return null
+    const url = new URL(full)
+    url.search = ''
+    url.hash = ''
+    return url.href
+  }
+  const origin = trustedOrigin(process.env.APP_PUBLIC_URL)
+  return origin ? `${origin}${WEBHOOK_PATH}` : null
+}
 
 const autoWebhookAllowed = () => {
   const flag = process.env.TELEGRAM_AUTO_WEBHOOK
@@ -363,6 +391,7 @@ const autoWebhookAllowed = () => {
 
 type WebhookState = {
   status: 'unconfigured' | 'configured' | 'error' | 'disabled'
+  url: string | null
   fingerprint: string
   configuredAt: number
   checkedAt: number
@@ -374,6 +403,7 @@ type WebhookState = {
 
 const initialWebhookState = (): WebhookState => ({
   status: 'unconfigured',
+  url: null,
   fingerprint: '',
   configuredAt: 0,
   checkedAt: 0,
@@ -391,7 +421,15 @@ export const resetWebhookState = () => {
   webhookFlight = null
 }
 
-const fingerprint = () => `${webhookUrl()}|${process.env.TELEGRAM_WEBHOOK_SECRET ?? ''}|${process.env.TELEGRAM_BOT_TOKEN ?? ''}`
+const resolveWebhook = (origin?: string | null): { url: string; source: 'env' | 'request' } | null => {
+  const explicit = explicitWebhookUrl()
+  if (explicit) return { url: explicit, source: 'env' }
+  if (webhookState.url) return { url: webhookState.url, source: 'request' }
+  const verified = trustedOrigin(origin)
+  return verified ? { url: `${verified}${WEBHOOK_PATH}`, source: 'request' } : null
+}
+
+const fingerprint = (url: string) => `${url}|${process.env.TELEGRAM_WEBHOOK_SECRET ?? ''}|${process.env.TELEGRAM_BOT_TOKEN ?? ''}`
 
 const sanitize = (message: string) => {
   let safe = message
@@ -401,34 +439,44 @@ const sanitize = (message: string) => {
   return safe.slice(0, 200)
 }
 
-export const webhookReport = () => ({
-  url: webhookUrl(),
-  secretSet: Boolean(process.env.TELEGRAM_WEBHOOK_SECRET),
-  allowedUpdates: WEBHOOK_UPDATES,
-  autoSetup: autoWebhookAllowed(),
-  status: callbackMode() === 'webhook' && !autoWebhookAllowed() ? 'disabled' : webhookState.status,
-  configured: webhookState.status === 'configured',
-  checkedAt: webhookState.checkedAt ? new Date(webhookState.checkedAt).toISOString() : null,
-  attempts: webhookState.attempts,
-  nextRetryAt: webhookState.status === 'error' ? new Date(webhookState.nextAttemptAt).toISOString() : null,
-  pendingUpdates: webhookState.pendingUpdates,
-  lastError: webhookState.lastError,
-})
+export const webhookReport = (origin?: string | null) => {
+  const resolved = resolveWebhook(origin)
+  return {
+    url: resolved?.url ?? null,
+    urlSource: resolved?.source ?? 'none',
+    secretSet: Boolean(process.env.TELEGRAM_WEBHOOK_SECRET),
+    allowedUpdates: WEBHOOK_UPDATES,
+    autoSetup: autoWebhookAllowed(),
+    status: callbackMode() === 'webhook' && !autoWebhookAllowed() ? 'disabled' : webhookState.status,
+    configured: webhookState.status === 'configured',
+    checkedAt: webhookState.checkedAt ? new Date(webhookState.checkedAt).toISOString() : null,
+    attempts: webhookState.attempts,
+    nextRetryAt: webhookState.status === 'error' ? new Date(webhookState.nextAttemptAt).toISOString() : null,
+    pendingUpdates: webhookState.pendingUpdates,
+    lastError: webhookState.lastError,
+  }
+}
 
-const registerWebhook = async (force: boolean) => {
-  const url = webhookUrl()
+type WebhookInfo = { url?: string; allowed_updates?: string[]; pending_update_count?: number }
+
+const registerWebhook = async (target: { url: string; source: 'env' | 'request' }) => {
+  const { url } = target
   const state = webhookState
-  const sameConfig = state.fingerprint === fingerprint()
+  const sameConfig = state.fingerprint === fingerprint(url)
+  const pinned = state.url === url
 
-  if (!force && state.status === 'configured' && sameConfig) {
-    const info = (await telegram('getWebhookInfo', {})).result as
-      | { url?: string; allowed_updates?: string[]; pending_update_count?: number; last_error_message?: string }
-      | undefined
+  if (state.status === 'configured' && sameConfig) {
+    const info = (await telegram('getWebhookInfo', {})).result as WebhookInfo | undefined
     state.pendingUpdates = info?.pending_update_count ?? null
-    const healthy = info?.url === url && (info.allowed_updates ?? []).includes('callback_query')
-    if (healthy) {
+    if (info?.url === url && (info.allowed_updates ?? []).includes('callback_query')) {
       state.checkedAt = Date.now()
       return
+    }
+  } else if (target.source === 'request' && !pinned) {
+    const info = (await telegram('getWebhookInfo', {})).result as WebhookInfo | undefined
+    const existing = trustedOrigin(info?.url)
+    if (info?.url && existing !== new URL(url).origin) {
+      throw new Error('Webhook already points to another origin; set APP_PUBLIC_URL to move it')
     }
   }
 
@@ -439,28 +487,33 @@ const registerWebhook = async (force: boolean) => {
     drop_pending_updates: false,
   })
   state.status = 'configured'
-  state.fingerprint = fingerprint()
+  state.url = url
+  state.fingerprint = fingerprint(url)
   state.configuredAt = Date.now()
   state.checkedAt = Date.now()
   state.attempts = 0
   state.lastError = null
 }
 
-export const ensureWebhook = async (options: { force?: boolean; budgetMs?: number } = {}): Promise<void> => {
+export const ensureWebhook = async (options: { origin?: string | null; budgetMs?: number } = {}): Promise<void> => {
   if (callbackMode() !== 'webhook' || !autoWebhookAllowed()) return
+  const target = resolveWebhook(options.origin)
+  if (!target) return
+
   const now = Date.now()
   const recheckMs = Number(process.env.TELEGRAM_WEBHOOK_RECHECK_MS ?? 600_000)
-  const sameConfig = webhookState.fingerprint === fingerprint()
+  const print = fingerprint(target.url)
+  const sameConfig = webhookState.fingerprint === print
   const fresh = webhookState.status === 'configured' && sameConfig && now - webhookState.checkedAt < recheckMs
   const backingOff = webhookState.status === 'error' && sameConfig && now < webhookState.nextAttemptAt
-  if (!options.force && (fresh || backingOff)) return
+  if (fresh || backingOff) return
 
   if (!webhookFlight) {
     const baseDelay = Number(process.env.TELEGRAM_WEBHOOK_BACKOFF_MS ?? 5_000)
-    webhookFlight = registerWebhook(Boolean(options.force))
+    webhookFlight = registerWebhook(target)
       .catch((error: unknown) => {
         webhookState.status = 'error'
-        webhookState.fingerprint = fingerprint()
+        webhookState.fingerprint = print
         webhookState.attempts += 1
         webhookState.checkedAt = Date.now()
         webhookState.lastError = sanitize(error instanceof Error ? error.message : 'unknown error')
@@ -476,15 +529,15 @@ export const ensureWebhook = async (options: { force?: boolean; budgetMs?: numbe
   await Promise.race([webhookFlight, sleep(budget)])
 }
 
-export const health = async (): Promise<Result> => {
-  await ensureWebhook()
+export const health = async (origin?: string | null): Promise<Result> => {
+  await ensureWebhook({ origin })
   return {
     status: 200,
     body: {
       ok: true,
       telegramConfigured: Boolean(process.env.TELEGRAM_BOT_TOKEN),
       callbacks: callbackMode(),
-      webhook: webhookReport(),
+      webhook: webhookReport(origin),
       polling: { active: isPolling(), reliable: false },
     },
   }
@@ -495,21 +548,40 @@ const parseJson = <T>(raw: string): T => {
   return JSON.parse(raw) as T
 }
 
-export const createBooking = async (raw: string): Promise<Result> => {
+export type BookingContext = { ip?: string | null; origin?: string | null }
+
+export const createBooking = async (raw: string, context: BookingContext = {}): Promise<Result> => {
   if (!process.env.TELEGRAM_BOT_TOKEN) {
     return { status: 503, body: { error: 'Booking service is not configured' } }
   }
 
+  if (!checkRate(context.ip ?? null)) {
+    return { status: 429, body: { error: 'Too many requests. Please try again later.' } }
+  }
+
   let booking: Booking | null
+  let signals: { website?: unknown; elapsedMs?: unknown }
   try {
-    booking = validateBooking(parseJson<Partial<Booking>>(raw))
+    const parsed = parseJson<Partial<Booking> & { website?: unknown; elapsedMs?: unknown }>(raw)
+    signals = { website: parsed?.website, elapsedMs: parsed?.elapsedMs }
+    booking = validateBooking(parsed)
   } catch {
     return { status: 400, body: { error: 'Invalid booking data' } }
   }
   if (!booking) return { status: 400, body: { error: 'Invalid booking data' } }
 
+  if (looksAutomated(signals)) {
+    return { status: 201, body: { ok: true, bookingId: randomUUID().slice(0, 8) } }
+  }
+
+  const print = bookingFingerprint([booking.name, booking.shootType, booking.contactMethod, booking.contact, booking.date])
+  const duplicate = findDuplicate(print)
+  if (duplicate) return { status: 201, body: { ok: true, bookingId: duplicate.bookingId } }
+
+  const bookingId = randomUUID().slice(0, 8)
+  rememberBooking(print, bookingId)
+
   try {
-    const bookingId = randomUUID().slice(0, 8)
     const text = renderBooking(booking, bookingId, 'new')
 
     await telegram('sendMessage', {
@@ -519,13 +591,14 @@ export const createBooking = async (raw: string): Promise<Result> => {
       disable_web_page_preview: true,
       reply_markup: keyboard(bookingId),
     })
-
-    await ensureWebhook({ budgetMs: 2_500 })
-    return { status: 201, body: { ok: true, bookingId } }
   } catch (error) {
+    forgetBooking(print)
     console.error('Booking delivery failed', error instanceof Error ? error.message : 'unknown error')
     return { status: 502, body: { error: 'Could not deliver booking' } }
   }
+
+  await ensureWebhook({ origin: context.origin, budgetMs: 2_500 })
+  return { status: 201, body: { ok: true, bookingId } }
 }
 
 export const processWebhook = async (providedSecret: string, raw: string): Promise<Result> => {

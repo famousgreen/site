@@ -37,7 +37,17 @@ const sendJson = (response: ServerResponse, status: number, body: object) => {
 }
 
 const serveStatic = async (request: IncomingMessage, response: ServerResponse) => {
-  const requestPath = decodeURIComponent(new URL(request.url ?? '/', 'http://localhost').pathname)
+  let requestPath: string
+  try {
+    requestPath = decodeURIComponent(new URL(request.url ?? '/', 'http://localhost').pathname)
+  } catch {
+    sendJson(response, 400, { error: 'Bad request' })
+    return
+  }
+  if (requestPath.includes('\0')) {
+    sendJson(response, 400, { error: 'Bad request' })
+    return
+  }
   const candidate = path.resolve(dist, `.${requestPath}`)
   const safeCandidate = candidate.startsWith(`${dist}${path.sep}`) ? candidate : path.join(dist, 'index.html')
 
@@ -65,7 +75,12 @@ const serveStatic = async (request: IncomingMessage, response: ServerResponse) =
   }
 
   response.writeHead(200, { 'Content-Type': contentTypes[extension] ?? 'application/octet-stream' })
-  createReadStream(filePath).pipe(response)
+  const stream = createReadStream(filePath)
+  stream.on('error', () => {
+    if (!response.headersSent) sendJson(response, 404, { error: 'Not found' })
+    else response.destroy()
+  })
+  stream.pipe(response)
 }
 
 const start = async () => {
@@ -74,11 +89,11 @@ const start = async () => {
     ? null
     : await createViteServer({ root, server: { middlewareMode: true }, appType: 'spa' })
 
-  const server = createServer(async (request, response) => {
+  const handle = async (request: IncomingMessage, response: ServerResponse) => {
     const pathname = new URL(request.url ?? '/', 'http://localhost').pathname
 
     if (request.method === 'POST' && pathname === '/api/booking') {
-      const result = await createBooking(await readBody(request))
+      const result = await createBooking(await readBody(request), { ip: request.socket.remoteAddress ?? null })
       sendJson(response, result.status, result.body)
       return
     }
@@ -102,6 +117,16 @@ const start = async () => {
     }
 
     await serveStatic(request, response)
+  }
+
+  const server = createServer((request, response) => {
+    handle(request, response).catch(() => {
+      if (response.headersSent) {
+        response.destroy()
+        return
+      }
+      sendJson(response, 400, { error: 'Bad request' })
+    })
   })
 
   server.listen(port, '0.0.0.0', () => {

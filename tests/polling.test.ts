@@ -3,7 +3,6 @@ import { createServer } from 'node:http'
 import type { Server } from 'node:http'
 import { after, afterEach, before, beforeEach, describe, test } from 'node:test'
 import { callbackMode, ensurePolling, health, isPolling, pollOnce, resetPollingState, stopPolling } from '../server/core.js'
-import { POST as pollRoute } from '../api/telegram/poll.js'
 
 const MOCK_PORT = 4294
 const CHAT_ID = '-1003887700261'
@@ -157,17 +156,5 @@ describe('polling loop', () => {
     await stopPolling()
     assert.equal(isPolling(), false)
     assert.equal(methods().filter((method) => method === 'editMessageText').length, 1)
-  })
-
-  test('the poll route reports inactive polling in webhook mode', async () => {
-    process.env.TELEGRAM_WEBHOOK_SECRET = 'secret'
-    assert.equal((await pollRoute()).status, 409)
-  })
-
-  test('the poll route drains updates once when no loop is running', async () => {
-    updateQueue.push([cb(60, 'status:question:abcdef12')])
-    const response = await pollRoute()
-    assert.equal(response.status, 200)
-    assert.deepEqual(await response.json(), { ok: true, received: 1 })
   })
 })

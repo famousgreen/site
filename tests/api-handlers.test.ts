@@ -38,7 +38,7 @@ after(async () => {
 
 describe('web-signature API handlers (published host)', () => {
   test('health reports configuration without exposing the token', async () => {
-    const body = (await (await health()).json()) as Record<string, any>
+    const body = (await (await health(new Request('https://app.example.com/api/health'))).json()) as Record<string, any>
     assert.equal(body.ok, true)
     assert.equal(body.telegramConfigured, true)
     assert.equal(body.callbacks, 'webhook')

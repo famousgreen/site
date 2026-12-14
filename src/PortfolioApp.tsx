@@ -193,7 +193,9 @@ function BookingModal({ t, lang, initialShoot, onClose }: { t: Dict; lang: Lang;
   const [method, setMethod] = useState('instagram')
   const [status, setStatus] = useState<'idle' | 'sending' | 'success' | 'error'>('idle')
   const ref = useRef<HTMLElement>(null)
+  const openedAt = useRef(0)
   useEffect(() => {
+    openedAt.current = performance.now()
     const previous = document.activeElement as HTMLElement | null
     document.body.classList.add('modal-open')
     ref.current?.querySelector<HTMLInputElement>('input[name="name"]')?.focus()
@@ -202,7 +204,7 @@ function BookingModal({ t, lang, initialShoot, onClose }: { t: Dict; lang: Lang;
   const trap = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (event.key === 'Escape') onClose()
     if (event.key !== 'Tab' || !ref.current) return
-    const nodes = [...ref.current.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), a[href]')]
+    const nodes = [...ref.current.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]):not([tabindex="-1"]), a[href]')]
     if (!nodes.length) return
     if (event.shiftKey && document.activeElement === nodes[0]) { event.preventDefault(); nodes.at(-1)?.focus() }
     if (!event.shiftKey && document.activeElement === nodes.at(-1)) { event.preventDefault(); nodes[0].focus() }
@@ -212,7 +214,7 @@ function BookingModal({ t, lang, initialShoot, onClose }: { t: Dict; lang: Lang;
     const data = new FormData(event.currentTarget)
     setStatus('sending')
     try {
-      const response = await fetch('/api/booking', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: data.get('name'), shootType, contactMethod: method, contact: data.get('contact'), date: data.get('date') }) })
+      const response = await fetch('/api/booking', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: data.get('name'), shootType, contactMethod: method, contact: data.get('contact'), date: data.get('date'), website: data.get('website'), elapsedMs: Math.round(performance.now() - openedAt.current) }) })
       if (!response.ok) throw new Error('failed')
       setStatus('success')
     } catch { setStatus('error') }
@@ -233,6 +235,7 @@ function BookingModal({ t, lang, initialShoot, onClose }: { t: Dict; lang: Lang;
           <fieldset><legend>{t.modal.reply}</legend><div className="method-options">{['instagram', 'email', 'telegram', 'whatsapp'].map((id) => <button type="button" key={id} aria-pressed={method === id} className={method === id ? 'selected' : ''} onClick={() => setMethod(id)}>{id[0].toUpperCase() + id.slice(1)}</button>)}</div></fieldset>
           <label><span>{method[0].toUpperCase() + method.slice(1)} *</span><input name="contact" required maxLength={160} type={method === 'email' ? 'email' : 'text'} /></label>
           <label><span>{t.modal.date} *</span><input name="date" required type="date" min={minDate} /></label>
+          <div className="hp-field" aria-hidden="true"><label>Website<input name="website" type="text" tabIndex={-1} autoComplete="off" /></label></div>
           <label className="consent"><input name="consent" type="checkbox" required /><span>{t.modal.consent} <a href="/politique-confidentialite" target="_blank">{t.modal.privacy}</a></span></label>
           {status === 'error' && <p className="form-error" role="alert">{t.modal.error}</p>}
           <button className="submit-booking" type="submit" disabled={status === 'sending'}>{status === 'sending' ? t.modal.sending : t.modal.send}<ArrowRight aria-hidden="true" /></button>

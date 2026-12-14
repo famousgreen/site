@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
+import { request as httpRequest } from 'node:http'
 import { after, before, describe, test } from 'node:test'
 
 const APP_PORT = 4291
@@ -18,7 +19,8 @@ const calls: Call[] = []
 let mock: Server
 let appProcess: ChildProcess
 
-const tomorrow = () => new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)
+const tomorrow = (offsetDays = 0) => new Date(Date.now() + (2 + offsetDays) * 86_400_000).toISOString().slice(0, 10)
+let bookingSeq = 0
 
 const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
   fetch(`${app}${path}`, {
@@ -43,7 +45,7 @@ const plainText = (html: string) =>
 
 const sendBooking = async (contactMethod: string, contact: string) => {
   calls.length = 0
-  const response = await post('/api/booking', { name: 'Anna', shootType: 'couple', contactMethod, contact, date: tomorrow() })
+  const response = await post('/api/booking', { name: 'Anna', shootType: 'couple', contactMethod, contact, date: tomorrow((bookingSeq += 1)) })
   assert.equal(response.status, 201)
   return String(calls[0].payload.text)
 }
@@ -82,6 +84,7 @@ before(async () => {
       TELEGRAM_CHAT_ID: CHAT_ID,
       TELEGRAM_WEBHOOK_SECRET: WEBHOOK_SECRET,
       TELEGRAM_API_BASE: `http://127.0.0.1:${MOCK_PORT}`,
+      BOOKING_RATE_LIMIT: '100',
     },
     stdio: 'ignore',
   })
@@ -208,5 +211,42 @@ describe('webhook callbacks', () => {
     await webhook(callback('delete:confirm:../../etc'))
     assert.deepEqual(calls.map((call) => call.method), ['answerCallbackQuery'])
     assert.ok(!calls.some((call) => call.method === 'deleteMessage'))
+  })
+})
+
+const rawGet = (rawPath: string) =>
+  new Promise<{ status: number; body: string }>((resolve, reject) => {
+    const req = httpRequest({ host: '127.0.0.1', port: APP_PORT, path: rawPath, method: 'GET' }, (res) => {
+      const chunks: Buffer[] = []
+      res.on('data', (chunk: Buffer) => chunks.push(chunk))
+      res.on('end', () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') }))
+    })
+    req.on('error', reject)
+    req.end()
+  })
+
+describe('static handler robustness', () => {
+  test('malformed percent encodings return 400 and the process keeps serving', async () => {
+    for (const bad of ['/%', '/%E0%A4%A', '/%zz', '/assets/%c0%af%', '/a%00b', '/%ff%fe%']) {
+      const response = await rawGet(bad)
+      assert.equal(response.status, 400, bad)
+      assert.deepEqual(JSON.parse(response.body), { error: 'Bad request' })
+    }
+    assert.equal((await rawGet('/')).status, 200)
+    assert.equal((await fetch(`${app}/api/health`)).status, 200)
+  })
+
+  test('path traversal attempts never leave dist', async () => {
+    const response = await rawGet('/..%2f..%2fpackage.json')
+    assert.equal(response.status, 200)
+    assert.ok(!response.body.includes('"dependencies"'))
+  })
+
+  test('the removed setup and poll endpoints no longer exist', async () => {
+    for (const route of ['/api/telegram/setup', '/api/telegram/poll']) {
+      const response = await post(route, {})
+      const text = await response.text()
+      assert.ok(!text.includes('"webhook"') && !text.includes('"received"'), route)
+    }
   })
 })
