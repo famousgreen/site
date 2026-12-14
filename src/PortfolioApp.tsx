@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
-import { ArrowRight, ArrowUpRight, AtSign, Check, Menu, X } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, Check, Menu, X } from 'lucide-react'
 import posts from './blog-posts.json'
 import { LANGS, dictionary, detectLanguage, saveLanguage } from './i18n'
 import type { Dict, Lang, ShootType } from './i18n'
 import { legalCompany } from './legal'
+import { About, Cases, StoryViewer } from './stories'
+import type { StoryId } from './stories'
 import './App.css'
 
 const shootIds: ShootType[] = ['individual', 'couple', 'family', 'reportage']
@@ -18,11 +20,17 @@ const blogUi: Record<Lang, { journal: string; heading: string; all: string; lang
 }
 
 const heroPhotos = ['hero-editorial', 'hero-intimate', 'hero-couple', 'hero-family']
+const storyIds: StoryId[] = ['portrait', 'wedding', 'couple', 'family']
 const shootPhotos: Record<ShootType, string[]> = {
   individual: ['individual-city', 'individual-noir', 'individual-red', 'individual-light', 'individual-fountain'],
   couple: ['couple-eiffel', 'couple-close', 'couple-bench', 'couple-distance', 'couple-hands'],
   family: ['family-walk', 'family-portrait', 'family-detail', 'family-street', 'family-shadow'],
   reportage: [],
+}
+
+const readStory = (): StoryId | null => {
+  const match = window.location.hash.match(/^#case\/([a-z]+)$/)
+  return match && (storyIds as string[]).includes(match[1]) ? match[1] as StoryId : null
 }
 
 function Picture({ name, alt, className, loading = 'lazy' }: { name: string; alt: string; className?: string; loading?: 'lazy' | 'eager' }) {
@@ -75,6 +83,7 @@ function Header({ t, lang, onLang, onBook }: { t: Dict; lang: Lang; onLang: (lan
   const links = [
     { href: '/#work', label: t.nav.shoots },
     { href: '/#about', label: t.nav.about },
+    { href: '/#cases', label: t.cases.label },
     { href: '/blog', label: t.nav.blog },
   ]
   return (
@@ -152,42 +161,6 @@ function ShootSection({ t, onBook }: { t: Dict; onBook: (shoot: ShootType) => vo
   )
 }
 
-function About({ t, onBook }: { t: Dict; onBook: () => void }) {
-  return (
-    <section className="about" id="about" aria-labelledby="about-title">
-      <div className="about-copy">
-        <p className="label">{t.about.label}</p>
-        <h2 id="about-title">{t.about.title}</h2>
-        <p className="about-lead">{t.about.lead}</p>
-        <p>{t.about.body}</p>
-        <div className="about-actions">
-          <button className="primary-cta" type="button" onClick={onBook}>{t.about.cta}<ArrowUpRight aria-hidden="true" /></button>
-          <a className="social-icon" href="#" aria-label="Instagram, link pending confirmation" aria-disabled="true" onClick={(event) => event.preventDefault()}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r=".75" fill="currentColor" stroke="none" /></svg></a>
-          <a className="social-icon" href="#" aria-label="Threads, link pending confirmation" aria-disabled="true" onClick={(event) => event.preventDefault()}><AtSign aria-hidden="true" /></a>
-        </div>
-      </div>
-      <figure className="about-photo">
-        <Picture name="about-hanna-camera" alt={t.about.alt} />
-        <figcaption>Hanna · Paris / Normandie</figcaption>
-      </figure>
-    </section>
-  )
-}
-
-function Cases({ t }: { t: Dict }) {
-  const photos = ['wedding-window', 'couple-bench', 'family-street', 'individual-red']
-  return (
-    <section className="cases" id="stories">
-      <p className="label">{t.cases.label}</p>
-      <h2 className="section-title">{t.cases.title}</h2>
-      <div className="case-collage">
-        {photos.map((photo, index) => <Picture key={photo} name={photo} alt={`${t.cases.label}, ${index + 1}`} />)}
-      </div>
-      <a className="editorial-link" href="/blog">{t.nav.blog}<ArrowUpRight aria-hidden="true" /></a>
-    </section>
-  )
-}
-
 function BookingModal({ t, lang, initialShoot, onClose }: { t: Dict; lang: Lang; initialShoot: ShootType; onClose: () => void }) {
   const [shootType, setShootType] = useState(initialShoot)
   const [method, setMethod] = useState('instagram')
@@ -247,7 +220,26 @@ function BookingModal({ t, lang, initialShoot, onClose }: { t: Dict; lang: Lang;
 
 function Portfolio({ t, lang, onLang }: { t: Dict; lang: Lang; onLang: (lang: Lang) => void }) {
   const [booking, setBooking] = useState<ShootType | null>(null)
+  const [activeStory, setActiveStory] = useState<StoryId | null>(readStory)
   const open = (shoot: ShootType = 'individual') => setBooking(shoot)
+  useEffect(() => {
+    const sync = () => setActiveStory(readStory())
+    window.addEventListener('popstate', sync)
+    return () => window.removeEventListener('popstate', sync)
+  }, [])
+  const openStory = (id: StoryId) => {
+    window.history.pushState({ viewer: true }, '', `#case/${id}`)
+    setActiveStory(id)
+  }
+  const navigateStory = (id: StoryId) => {
+    window.history.replaceState({ viewer: true }, '', `#case/${id}`)
+    setActiveStory(id)
+  }
+  const closeStory = () => {
+    setActiveStory(null)
+    if (window.history.state?.viewer) window.history.back()
+    else window.history.replaceState(null, '', '#cases')
+  }
   return (
     <div className="portfolio">
       <Seo title={t.title} description={t.description} path="/" />
@@ -255,17 +247,20 @@ function Portfolio({ t, lang, onLang }: { t: Dict; lang: Lang; onLang: (lang: La
       <Header t={t} lang={lang} onLang={onLang} onBook={() => open()} />
       <main id="main">
         <section className="hero" id="top">
-          <div className="hero-meta"><span>{t.hero.role}</span><span>{t.hero.place}</span></div>
+          <div className="hero-meta"><span>{t.hero.role}</span><span>{t.hero.place}</span><span>Portfolio · 2027</span></div>
           <h1 aria-label="Hanna Chauvat"><span>HANNA</span><span>CHAUVAT</span></h1>
-          <div className="hero-intro"><h2>{t.hero.manifest}</h2><button className="primary-cta" type="button" onClick={() => open()}>{t.hero.cta}<ArrowUpRight aria-hidden="true" /></button></div>
-          <div className="photo-grid">{heroPhotos.map((name, index) => <figure className={`photo photo-${index + 1}`} key={name}><Picture name={name} alt={t.hero.alts[index]} loading={index < 2 ? 'eager' : 'lazy'} /><figcaption>0{index + 1} / 04</figcaption></figure>)}</div>
+          <div className="hero-stage">
+            <div className="hero-intro"><h2>{t.hero.manifest}</h2><button className="primary-cta" type="button" onClick={() => open()}>{t.hero.cta}<ArrowUpRight aria-hidden="true" /></button></div>
+            <div className="photo-grid">{heroPhotos.map((name, index) => <figure className={`photo photo-${index + 1}`} key={name}><Picture name={name} alt={t.hero.alts[index]} loading={index < 2 ? 'eager' : 'lazy'} /><figcaption>0{index + 1} / 04</figcaption></figure>)}</div>
+          </div>
         </section>
+        <About lang={lang} onBook={() => open()} />
         <ShootSection t={t} onBook={open} />
-        <About t={t} onBook={() => open()} />
-        <Cases t={t} />
+        <Cases lang={lang} onOpen={openStory} />
         <section className="closing"><h2>{t.closing.title}</h2><button className="primary-cta light" type="button" onClick={() => open()}>{t.closing.cta}<ArrowUpRight aria-hidden="true" /></button></section>
       </main>
       <Footer t={t} />
+      {activeStory && <StoryViewer lang={lang} activeId={activeStory} onClose={closeStory} onNavigate={navigateStory} onBook={() => { closeStory(); open() }} />}
       {booking && <BookingModal t={t} lang={lang} initialShoot={booking} onClose={() => setBooking(null)} />}
     </div>
   )

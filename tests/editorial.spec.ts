@@ -1,0 +1,103 @@
+import { expect, test } from '@playwright/test'
+
+const url = 'http://127.0.0.1:4173'
+
+test('desktop hero follows the editorial reference proportions', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(url)
+  await page.getByRole('button', { name: 'English', exact: true }).click()
+
+  const hero = page.locator('.hero')
+  const title = hero.getByRole('heading', { level: 1, name: 'Hanna Chauvat' })
+  await expect(title).toBeVisible()
+  await expect(hero.locator('.hero-meta span')).toHaveCount(3)
+  await expect(hero.locator('.photo')).toHaveCount(4)
+  await expect(hero.getByRole('button', { name: 'Book a shoot' })).toBeVisible()
+
+  const typography = await title.evaluate((element) => {
+    const style = getComputedStyle(element)
+    return { family: style.fontFamily, width: element.getBoundingClientRect().width }
+  })
+  expect(typography.family).toContain('Cormorant Garamond')
+  expect(typography.width).toBeGreaterThan(1200)
+  const nameBounds = await title.locator('span').evaluateAll((spans) => spans.map((span) => span.getBoundingClientRect()))
+  expect(nameBounds[0].left).toBeLessThanOrEqual(45)
+  expect(nameBounds[1].right).toBeGreaterThanOrEqual(1380)
+
+  const photoWidths = await hero.locator('.photo').evaluateAll((photos) => photos.map((photo) => photo.getBoundingClientRect().width))
+  expect(photoWidths[2]).toBeGreaterThan(photoWidths[1] * 2)
+})
+
+for (const width of [320, 390, 768]) {
+  test(`hero hierarchy has no overflow at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto(url)
+    await expect(page.locator('.hero .photo')).toHaveCount(4)
+    const dimensions = await page.evaluate(() => ({
+      documentWidth: document.documentElement.scrollWidth,
+      viewportWidth: document.documentElement.clientWidth,
+    }))
+    expect(dimensions.documentWidth).toBeLessThanOrEqual(dimensions.viewportWidth)
+  })
+}
+
+test('About restores portrait, biography, geography and four statistics without publications', async ({ page }) => {
+  await page.goto(url)
+  await page.getByRole('button', { name: 'English', exact: true }).click()
+  const about = page.locator('#about')
+  await expect(about.getByRole('heading', { name: 'Photographer in Paris and Normandy' })).toBeVisible()
+  await expect(about.getByRole('img', { name: /red-haired photographer/i })).toHaveAttribute('src', /about-hanna-camera\.jpg/)
+  await expect(about.getByText('Paris', { exact: true })).toBeVisible()
+  await expect(about.getByText('Normandy', { exact: true })).toBeVisible()
+  await expect(about.locator('.about-facts dt')).toHaveText(['9', '140+', '2', '35'])
+  await expect(about.locator('.about-press')).toHaveCount(0)
+})
+
+test('four session series show client brief and realization', async ({ page }) => {
+  await page.goto(url)
+  await page.getByRole('button', { name: 'English', exact: true }).click()
+  const cards = page.locator('#cases .case-card')
+  await expect(cards).toHaveCount(4)
+  for (const card of await cards.all()) {
+    await expect(card.getByText('Client brief', { exact: true })).toBeVisible()
+    await expect(card.getByText('How I realised it', { exact: true })).toBeVisible()
+    await expect(card.getByRole('button')).toHaveCount(2)
+    await expect(card.getByRole('button', { name: 'Open series' })).toBeVisible()
+  }
+})
+
+test('series viewer supports deep links, focus, navigation and escape close', async ({ page }) => {
+  await page.addInitScript(() => window.localStorage.setItem('hc-lang', 'en'))
+  await page.goto(`${url}/#case/wedding`)
+  const viewer = page.getByRole('dialog', { name: 'Étretat, un jour de vent' })
+  await expect(viewer).toBeVisible()
+  await expect(viewer.locator('.collage img')).toHaveCount(5)
+  await expect(viewer.getByText('Client brief', { exact: true })).toBeVisible()
+  await expect(viewer.getByText('How I realised it', { exact: true })).toBeVisible()
+  await expect(page.locator('.viewer-close')).toBeFocused()
+  expect(await page.evaluate(() => getComputedStyle(document.body).overflow)).toBe('hidden')
+
+  await viewer.getByRole('button', { name: /Next series/ }).click()
+  await expect(page).toHaveURL(/#case\/couple$/)
+  await expect(page.getByRole('dialog', { name: 'Deux, près de la Seine' })).toBeVisible()
+
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.viewer')).toHaveCount(0)
+  expect(page.url()).not.toContain('#case/')
+})
+
+const localizedAbout = {
+  fr: ['Français', 'Photographe à Paris et en Normandie'],
+  en: ['English', 'Photographer in Paris and Normandy'],
+  uk: ['Українська', 'Фотограф у Парижі та Нормандії'],
+  ru: ['Русский', 'Фотограф в Париже и Нормандии'],
+} as const
+
+for (const [lang, [button, heading]] of Object.entries(localizedAbout)) {
+  test(`${lang} keeps the complete About structure`, async ({ page }) => {
+    await page.goto(url)
+    await page.getByRole('button', { name: button, exact: true }).click()
+    await expect(page.locator('#about').getByRole('heading', { name: heading })).toBeVisible()
+    await expect(page.locator('#about .about-facts dt')).toHaveCount(4)
+  })
+}

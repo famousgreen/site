@@ -7,7 +7,7 @@ test('homepage uses real optimized photos and required section order', async ({ 
   await expect(page.getByRole('heading', { level: 1, name: 'Hanna Chauvat' })).toBeVisible()
   await expect(page.locator('.photo-grid .photo')).toHaveCount(4)
   const sections = await page.locator('main > section').evaluateAll((nodes) => nodes.map((node) => node.id || node.className))
-  expect(sections.slice(0, 3)).toEqual(['top', 'work', 'about'])
+  expect(sections.slice(0, 3)).toEqual(['top', 'about', 'work'])
   const imageUrls = await page.locator('main img').evaluateAll((images) => images.map((image) => image.getAttribute('src')))
   expect(imageUrls.some((src) => src?.includes('/images/portfolio/'))).toBe(false)
   expect(imageUrls.every((src) => src?.includes('/images/hanna/'))).toBe(true)
@@ -81,8 +81,8 @@ for (const width of [320, 390, 768, 1440]) {
       if (route === '/' && width < 700) {
         const gap = await page.evaluate(() => {
           const photos = document.querySelector('.photo-grid')!.getBoundingClientRect()
-          const shoots = document.querySelector('.work > .label')!.getBoundingClientRect()
-          return shoots.top - photos.bottom
+          const about = document.querySelector('#about')!.getBoundingClientRect()
+          return about.top - photos.bottom
         })
         expect(gap).toBeLessThanOrEqual(80)
       }

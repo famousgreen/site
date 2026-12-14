@@ -1,9 +1,12 @@
 @import "@fontsource-variable/inter";
+@import "@fontsource-variable/cormorant-garamond/wght.css";
+@import "@fontsource-variable/cormorant-garamond/wght-italic.css";
 
 :root {
   --sans: 'Inter Variable', Arial, sans-serif;
   --display: 'Inter Variable', Arial, sans-serif;
   --mono: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+  --editorial: 'Cormorant Garamond Variable', Georgia, serif;
   font-family: var(--sans);
   font-size: 16px;
   line-height: 1.5;

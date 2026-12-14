@@ -83,7 +83,7 @@ export const dictionary: Record<Lang, Dict> = {
   fr: {
     title: 'Hanna Chauvat, photographe à Paris et en Normandie', description: 'Portraits, couples, familles et reportages par Hanna Chauvat, photographe à Paris et en Normandie.',
     skip: 'Aller au contenu', langLabel: 'Langue', nav: { shoots: 'Séances', about: 'À propos', blog: 'Blog', book: 'Réserver une séance' }, menu: { open: 'Ouvrir le menu', close: 'Fermer le menu' },
-    hero: { role: 'Photographe', place: 'Paris · Normandie', manifest: 'Des images intimes, précises, faites pour rester.', cta: 'Réserver une séance', alts: ['Silhouette rouge près de la tour Eiffel', 'Portrait éditorial nocturne', 'Couple au coucher du soleil à Paris', 'Mère et enfant dans la lumière graphique'] },
+    hero: { role: 'Photographe', place: 'Paris · Normandie', manifest: 'Des photos qui vous ramènent aux moments heureux de votre vie.', cta: 'Réserver une séance', alts: ['Silhouette rouge près de la tour Eiffel', 'Portrait éditorial nocturne', 'Couple au coucher du soleil à Paris', 'Mère et enfant dans la lumière graphique'] },
     shootsLabel: 'Séances', details: 'Détails', shoots: shoots.fr,
     about: { label: 'À propos', title: 'Hanna, photographe entre Paris et la Normandie.', lead: 'Mon regard s’est construit entre l’Ukraine, Paris et la lumière de Normandie.', body: 'Je photographie les portraits, les couples et les familles avec une direction légère. Nous marchons, parlons et laissons les gestes apparaître. Je cherche des images élégantes mais vivantes, où l’on reconnaît vraiment les personnes.', cta: 'Discuter de votre séance', alt: 'Portrait naturel de Hanna à Paris' },
     cases: { label: 'Histoires', title: 'Lumière, mouvement, proximité.' }, closing: { title: 'Votre histoire mérite des images qui lui ressemblent.', cta: 'Réserver une séance' },
@@ -93,7 +93,7 @@ export const dictionary: Record<Lang, Dict> = {
   en: {
     title: 'Hanna Chauvat, photographer in Paris and Normandy', description: 'Portrait, couple, family and event photography by Hanna Chauvat in Paris and Normandy.',
     skip: 'Skip to content', langLabel: 'Language', nav: { shoots: 'Shoots', about: 'About', blog: 'Blog', book: 'Book a shoot' }, menu: { open: 'Open menu', close: 'Close menu' },
-    hero: { role: 'Photographer', place: 'Paris · Normandy', manifest: 'Intimate, precise photographs made to last.', cta: 'Book a shoot', alts: ['Red silhouette near the Eiffel Tower', 'Editorial portrait at night', 'Couple at sunset in Paris', 'Mother and child in graphic light'] },
+    hero: { role: 'Photographer', place: 'Paris · Normandy', manifest: 'Photos that will bring you back to happy moments in your life.', cta: 'Book a shoot', alts: ['Red silhouette near the Eiffel Tower', 'Editorial portrait at night', 'Couple at sunset in Paris', 'Mother and child in graphic light'] },
     shootsLabel: 'Shoots', details: 'Details', shoots: shoots.en,
     about: { label: 'About', title: 'Hanna, photographer between Paris and Normandy.', lead: 'My eye was shaped between Ukraine, Paris and the light of Normandy.', body: 'I photograph portraits, couples and families with a light touch of direction. We walk, talk and let gestures appear. I look for elegant but lived-in pictures in which people recognise themselves.', cta: 'Discuss your shoot', alt: 'Natural portrait of Hanna in Paris' },
     cases: { label: 'Stories', title: 'Light, movement, closeness.' }, closing: { title: 'Your story deserves images that feel like you.', cta: 'Book a shoot' },
@@ -103,7 +103,7 @@ export const dictionary: Record<Lang, Dict> = {
   uk: {
     title: 'Hanna Chauvat, фотограф у Парижі та Нормандії', description: 'Портретні, парні, сімейні та репортажні зйомки Hanna Chauvat у Парижі й Нормандії.',
     skip: 'Перейти до вмісту', langLabel: 'Мова', nav: { shoots: 'Зйомки', about: 'Про мене', blog: 'Блог', book: 'Забронювати зйомку' }, menu: { open: 'Відкрити меню', close: 'Закрити меню' },
-    hero: { role: 'Фотограф', place: 'Париж · Нормандія', manifest: 'Точні, близькі фотографії, що залишаються з вами.', cta: 'Забронювати зйомку', alts: ['Червоний силует біля Ейфелевої вежі', 'Нічний editorial-портрет', 'Пара на заході сонця в Парижі', 'Мати й дитина у графічному світлі'] },
+    hero: { role: 'Фотограф', place: 'Париж · Нормандія', manifest: 'Фотографії, що повертають вас до щасливих моментів життя.', cta: 'Забронювати зйомку', alts: ['Червоний силует біля Ейфелевої вежі', 'Нічний editorial-портрет', 'Пара на заході сонця в Парижі', 'Мати й дитина у графічному світлі'] },
     shootsLabel: 'Зйомки', details: 'Деталі', shoots: shoots.uk,
     about: { label: 'Про мене', title: 'Hanna, фотограф між Парижем і Нормандією.', lead: 'Мій погляд сформувався між Україною, Парижем і світлом Нормандії.', body: 'Я фотографую портрети, пари та сім’ї з легкою режисурою. Ми гуляємо, говоримо й дозволяємо жестам з’явитися природно. Я шукаю елегантні, але живі кадри, в яких люди впізнають себе.', cta: 'Обговорити зйомку', alt: 'Природний портрет Hanna у Парижі' },
     cases: { label: 'Історії', title: 'Світло, рух, близькість.' }, closing: { title: 'Ваша історія заслуговує на щирі фотографії.', cta: 'Забронювати зйомку' },
@@ -113,7 +113,7 @@ export const dictionary: Record<Lang, Dict> = {
   ru: {
     title: 'Hanna Chauvat, фотограф в Париже и Нормандии', description: 'Портретные, парные, семейные и репортажные съёмки Hanna Chauvat в Париже и Нормандии.',
     skip: 'Перейти к содержимому', langLabel: 'Язык', nav: { shoots: 'Съёмки', about: 'Обо мне', blog: 'Блог', book: 'Забронировать съёмку' }, menu: { open: 'Открыть меню', close: 'Закрыть меню' },
-    hero: { role: 'Фотограф', place: 'Париж · Нормандия', manifest: 'Точные, близкие фотографии, которые остаются с вами.', cta: 'Забронировать съёмку', alts: ['Красный силуэт у Эйфелевой башни', 'Ночной editorial-портрет', 'Пара на закате в Париже', 'Мама и ребёнок в графичном свете'] },
+    hero: { role: 'Фотограф', place: 'Париж · Нормандия', manifest: 'Фотографии, которые возвращают вас к счастливым моментам жизни.', cta: 'Забронировать съёмку', alts: ['Красный силуэт у Эйфелевой башни', 'Ночной editorial-портрет', 'Пара на закате в Париже', 'Мама и ребёнок в графичном свете'] },
     shootsLabel: 'Съёмки', details: 'Детали', shoots: shoots.ru,
     about: { label: 'Обо мне', title: 'Hanna, фотограф между Парижем и Нормандией.', lead: 'Мой взгляд сформировался между Украиной, Парижем и светом Нормандии.', body: 'Я снимаю портреты, пары и семьи с лёгкой режиссурой. Мы гуляем, разговариваем и позволяем жестам появляться естественно. Я ищу элегантные, но живые кадры, в которых люди узнают себя.', cta: 'Обсудить съёмку', alt: 'Естественный портрет Hanna в Париже' },
     cases: { label: 'Истории', title: 'Свет, движение, близость.' }, closing: { title: 'Ваша история заслуживает честных фотографий.', cta: 'Забронировать съёмку' },
