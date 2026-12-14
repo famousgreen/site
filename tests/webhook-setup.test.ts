@@ -150,7 +150,7 @@ describe('automatic webhook setup', () => {
     calls.length = 0
     const response = await booking(new Request('https://x.test/api/booking', {
       method: 'POST',
-      body: JSON.stringify({ name: 'SMOKE TEST', shootType: 'portrait', contactMethod: 'email', contact: 'a@b.co', date: tomorrow() }),
+      body: JSON.stringify({ name: 'SMOKE TEST', shootType: 'individual', contactMethod: 'email', contact: 'a@b.co', date: tomorrow() }),
     }))
     assert.equal(response.status, 201)
     assert.deepEqual(methods().filter((method) => method !== 'sendMessage'), ['setWebhook'])
@@ -163,7 +163,7 @@ describe('automatic webhook setup', () => {
 
   test('booking still succeeds when webhook setup fails', async () => {
     setWebhookFailures = 5
-    const result = await createBooking(JSON.stringify({ name: 'SMOKE TEST', shootType: 'portrait', contactMethod: 'email', contact: 'a@b.co', date: tomorrow() }))
+    const result = await createBooking(JSON.stringify({ name: 'SMOKE TEST', shootType: 'individual', contactMethod: 'email', contact: 'a@b.co', date: tomorrow() }))
     assert.equal(result.status, 201)
   })
 

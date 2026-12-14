@@ -43,7 +43,7 @@ const plainText = (html: string) =>
 
 const sendBooking = async (contactMethod: string, contact: string) => {
   calls.length = 0
-  const response = await post('/api/booking', { name: 'Anna', shootType: 'wedding', contactMethod, contact, date: tomorrow() })
+  const response = await post('/api/booking', { name: 'Anna', shootType: 'couple', contactMethod, contact, date: tomorrow() })
   assert.equal(response.status, 201)
   return String(calls[0].payload.text)
 }
@@ -125,7 +125,7 @@ describe('booking endpoint', () => {
     calls.length = 0
     const response = await post('/api/booking', {
       name: '<b>Anna</b>',
-      shootType: 'wedding',
+      shootType: 'couple',
       contactMethod: 'telegram',
       contact: '@anna',
       date: tomorrow(),
@@ -170,7 +170,7 @@ describe('webhook callbacks', () => {
       assert.ok(text.startsWith(header))
       assert.ok(text.includes(`<b>Статус:</b> ${line}`))
       assert.ok(text.includes('<b>Имя:</b> Anna'))
-      assert.ok(text.includes('<b>Формат:</b> Свадебная съёмка'))
+      assert.ok(text.includes('<b>Формат:</b> Парная'))
       assert.ok(text.includes('<a href="https://t.me/anna_ph">@anna_ph</a>'))
       assert.ok(text.includes('<code>abcdef12</code>'))
     }

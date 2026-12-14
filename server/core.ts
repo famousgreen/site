@@ -4,7 +4,7 @@ import { randomUUID, timingSafeEqual } from 'node:crypto'
 export type Result = { status: number; body: object }
 
 const MAX_BODY = 16_384
-const allowedShootTypes = new Set(['portrait', 'wedding', 'commercial'])
+const allowedShootTypes = new Set(['individual', 'couple', 'family', 'reportage'])
 const allowedMethods = new Set(['instagram', 'email', 'telegram', 'whatsapp'])
 
 export const telegramChatId = () => process.env.TELEGRAM_CHAT_ID || '-1003887700261'
@@ -32,9 +32,10 @@ type TelegramUpdate = {
 }
 
 const shootLabels: Record<string, string> = {
-  portrait: 'Обычная съёмка',
-  wedding: 'Свадебная съёмка',
-  commercial: 'Коммерческая съёмка',
+  individual: 'Индивидуальная',
+  couple: 'Парная',
+  family: 'Семейная',
+  reportage: 'Репортажная съёмка',
 }
 
 const methodLabels: Record<string, string> = {

@@ -1,0 +1,502 @@
+[
+  {
+    "name": "hero-editorial",
+    "source": "D:\\Аня сайт\\INDIVIDUAL\\IMG_6331.jpg",
+    "width": 900,
+    "height": 1200,
+    "files": {
+      "avif": {
+        "path": "/images/hanna/hero-editorial.avif",
+        "bytes": 44113
+      },
+      "webp": {
+        "path": "/images/hanna/hero-editorial.webp",
+        "bytes": 37796
+      },
+      "jpg": {
+        "path": "/images/hanna/hero-editorial.jpg",
+        "bytes": 96565
+      }
+    }
+  },
+  {
+    "name": "hero-intimate",
+    "source": "D:\\Аня сайт\\INDIVIDUAL\\IMG_2505.jpg",
+    "width": 960,
+    "height": 1200,
+    "files": {
+      "avif": {
+        "path": "/images/hanna/hero-intimate.avif",
+        "bytes": 100526
+      },
+      "webp": {
+        "path": "/images/hanna/hero-intimate.webp",
+        "bytes": 105446
+      },
+      "jpg": {
+        "path": "/images/hanna/hero-intimate.jpg",
+        "bytes": 170124
+      }
+    }
+  },
+  {
+    "name": "hero-couple",
+    "source": "D:\\Аня сайт\\COUPLE\\IMG_3337.jpg",
+    "width": 900,
+    "height": 1200,
+    "files": {
+      "avif": {
+        "path": "/images/hanna/hero-couple.avif",
+        "bytes": 63054
+      },
+      "webp": {
+        "path": "/images/hanna/hero-couple.webp",
+        "bytes": 57192
+      },
+      "jpg": {
+        "path": "/images/hanna/hero-couple.jpg",
+        "bytes": 120873
+      }
+    }
+  },
+  {
+    "name": "hero-family",
+    "source": "D:\\Аня сайт\\FAMILY\\IMG_0828.jpg",
+    "width": 996,
+    "height": 1200,
+    "files": {
+      "avif": {
+        "path": "/images/hanna/hero-family.avif",
+        "bytes": 79669
+      },
+      "webp": {
+        "path": "/images/hanna/hero-family.webp",
+        "bytes": 75198
+      },
+      "jpg": {
+        "path": "/images/hanna/hero-family.jpg",
+        "bytes": 143089
+      }
+    }
+  },
+  {
+    "name": "about-hanna",
+    "source": "D:\\Аня сайт\\INDIVIDUAL\\56A83E02-7B29-4275-814D-EFF8A2D13E32.jpg",
+    "width": 900,
+    "height": 1200,
+    "files": {
+      "avif": {
+        "path": "/images/hanna/about-hanna.avif",
+        "bytes": 98725
+      },
+      "webp": {
+        "path": "/images/hanna/about-hanna.webp",
+        "bytes": 99264
+      },
+      "jpg": {
+        "path": "/images/hanna/about-hanna.jpg",
+        "bytes": 179053
+      }
+    }
+  },
+  {
+    "name": "individual-city",
+    "source": "D:\\Аня сайт\\INDIVIDUAL\\IMG_0415.jpg",
+    "width": 955,
+    "height": 1200,
+    "files": {
+      "avif": {
+        "path": "/images/hanna/individual-city.avif",
+        "bytes": 95625
+      },
+      "webp": {
+        "path": "/images/hanna/individual-city.webp",
+        "bytes": 98814
+      },
+      "jpg": {
+        "path": "/images/hanna/individual-city.jpg",
+        "bytes": 179136
+      }
+    }
+  },
+  {
+    "name": "individual-noir",
+    "source": "D:\\Аня сайт\\INDIVIDUAL\\IMG_2099.jpg",
+    "width": 939,
+    "height": 1200,
+    "files": {
+      "avif": {
+        "path": "/images/hanna/individual-noir.avif",
+        "bytes": 62503
+      },
+      "webp": {
+        "path": "/images/hanna/individual-noir.webp",
+        "bytes": 48364
+      },
+      "jpg": {
+        "path": "/images/hanna/individual-noir.jpg",
+        "bytes": 119573
+      }
+    }
+  },
+  {
+    "name": "individual-red",
+    "source": "D:\\Аня сайт\\INDIVIDUAL\\IMG_6345.jpg",
+    "width": 900,
+    "height": 1200,
+    "files": {
+      "avif": {
+        "path": "/images/hanna/individual-red.avif",
+        "bytes": 42548
+      },
+      "webp": {
+        "path": "/images/hanna/individual-red.webp",
+        "bytes": 39924
+      },
+      "jpg": {
+        "path": "/images/hanna/individual-red.jpg",
+        "bytes": 93748
+      }
+    }
+  },
+  {
+    "name": "individual-light",
+    "source": "D:\\Аня сайт\\INDIVIDUAL\\IMG_7954.jpg",
+    "width": 975,
+    "height": 1200,
+    "files": {
+      "avif": {
+        "path": "/images/hanna/individual-light.avif",
+        "bytes": 26702
+      },
+      "webp": {
+        "path": "/images/hanna/individual-light.webp",
+        "bytes": 20014
+      },
+      "jpg": {
+        "path": "/images/hanna/individual-light.jpg",
+        "bytes": 72103
+      }
+    }
+  },
+  {
+    "name": "individual-fountain",
+    "source": "D:\\Аня сайт\\INDIVIDUAL\\IMG_7970.jpg",
+    "width": 899,
+    "height": 1200,
+    "files": {
+      "avif": {
+        "path": "/images/hanna/individual-fountain.avif",
+        "bytes": 92437
+      },
+      "webp": {
+        "path": "/images/hanna/individual-fountain.webp",
+        "bytes": 93618
+      },
+      "jpg": {
+        "path": "/images/hanna/individual-fountain.jpg",
+        "bytes": 168062
+      }
+    }
+  },
+  {
+    "name": "couple-eiffel",
+    "source": "D:\\Аня сайт\\COUPLE\\IMG_1073.jpg",
+    "width": 980,
+    "height": 1200,
+    "files": {
+      "avif": {
+        "path": "/images/hanna/couple-eiffel.avif",
+        "bytes": 76937
+      },
+      "webp": {
+        "path": "/images/hanna/couple-eiffel.webp",
+        "bytes": 75412
+      },
+      "jpg": {
+        "path": "/images/hanna/couple-eiffel.jpg",
+        "bytes": 148670
+      }
+    }
+  },
+  {
+    "name": "couple-close",
+    "source": "D:\\Аня сайт\\COUPLE\\IMG_3493.jpg",
+    "width": 900,
+    "height": 1200,
+    "files": {
+      "avif": {
+        "path": "/images/hanna/couple-close.avif",
+        "bytes": 127513
+      },
+      "webp": {
+        "path": "/images/hanna/couple-close.webp",
+        "bytes": 132696
+      },
+      "jpg": {
+        "path": "/images/hanna/couple-close.jpg",
+        "bytes": 187899
+      }
+    }
+  },
+  {
+    "name": "couple-bench",
+    "source": "D:\\Аня сайт\\COUPLE\\IMG_3501.jpg",
+    "width": 900,
+    "height": 1200,
+    "files": {
+      "avif": {
+        "path": "/images/hanna/couple-bench.avif",
+        "bytes": 81427
+      },
+      "webp": {
+        "path": "/images/hanna/couple-bench.webp",
+        "bytes": 78036
+      },
+      "jpg": {
+        "path": "/images/hanna/couple-bench.jpg",
+        "bytes": 147719
+      }
+    }
+  },
+  {
+    "name": "couple-distance",
+    "source": "D:\\Аня сайт\\COUPLE\\IMG_6427.jpg",
+    "width": 812,
+    "height": 1200,
+    "files": {
+      "avif": {
+        "path": "/images/hanna/couple-distance.avif",
+        "bytes": 67377
+      },
+      "webp": {
+        "path": "/images/hanna/couple-distance.webp",
+        "bytes": 58632
+      },
+      "jpg": {
+        "path": "/images/hanna/couple-distance.jpg",
+        "bytes": 123702
+      }
+    }
+  },
+  {
+    "name": "couple-hands",
+    "source": "D:\\Аня сайт\\COUPLE\\IMG_8170.jpg",
+    "width": 960,
+    "height": 1200,
+    "files": {
+      "avif": {
+        "path": "/images/hanna/couple-hands.avif",
+        "bytes": 137492
+      },
+      "webp": {
+        "path": "/images/hanna/couple-hands.webp",
+        "bytes": 140452
+      },
+      "jpg": {
+        "path": "/images/hanna/couple-hands.jpg",
+        "bytes": 197918
+      }
+    }
+  },
+  {
+    "name": "family-walk",
+    "source": "D:\\Аня сайт\\FAMILY\\IMG_0779.jpg",
+    "width": 957,
+    "height": 1200,
+    "files": {
+      "avif": {
+        "path": "/images/hanna/family-walk.avif",
+        "bytes": 113227
+      },
+      "webp": {
+        "path": "/images/hanna/family-walk.webp",
+        "bytes": 115584
+      },
+      "jpg": {
+        "path": "/images/hanna/family-walk.jpg",
+        "bytes": 187271
+      }
+    }
+  },
+  {
+    "name": "family-portrait",
+    "source": "D:\\Аня сайт\\FAMILY\\IMG_0788.jpg",
+    "width": 956,
+    "height": 1200,
+    "files": {
+      "avif": {
+        "path": "/images/hanna/family-portrait.avif",
+        "bytes": 87584
+      },
+      "webp": {
+        "path": "/images/hanna/family-portrait.webp",
+        "bytes": 86388
+      },
+      "jpg": {
+        "path": "/images/hanna/family-portrait.jpg",
+        "bytes": 163831
+      }
+    }
+  },
+  {
+    "name": "family-detail",
+    "source": "D:\\Аня сайт\\FAMILY\\IMG_0803.jpg",
+    "width": 999,
+    "height": 1200,
+    "files": {
+      "avif": {
+        "path": "/images/hanna/family-detail.avif",
+        "bytes": 54869
+      },
+      "webp": {
+        "path": "/images/hanna/family-detail.webp",
+        "bytes": 42662
+      },
+      "jpg": {
+        "path": "/images/hanna/family-detail.jpg",
+        "bytes": 127231
+      }
+    }
+  },
+  {
+    "name": "family-street",
+    "source": "D:\\Аня сайт\\FAMILY\\IMG_0807.jpg",
+    "width": 981,
+    "height": 1200,
+    "files": {
+      "avif": {
+        "path": "/images/hanna/family-street.avif",
+        "bytes": 108914
+      },
+      "webp": {
+        "path": "/images/hanna/family-street.webp",
+        "bytes": 123344
+      },
+      "jpg": {
+        "path": "/images/hanna/family-street.jpg",
+        "bytes": 200350
+      }
+    }
+  },
+  {
+    "name": "family-shadow",
+    "source": "D:\\Аня сайт\\FAMILY\\IMG_0828.jpg",
+    "width": 996,
+    "height": 1200,
+    "files": {
+      "avif": {
+        "path": "/images/hanna/family-shadow.avif",
+        "bytes": 79669
+      },
+      "webp": {
+        "path": "/images/hanna/family-shadow.webp",
+        "bytes": 75198
+      },
+      "jpg": {
+        "path": "/images/hanna/family-shadow.jpg",
+        "bytes": 143089
+      }
+    }
+  },
+  {
+    "name": "wedding-window",
+    "source": "D:\\Аня сайт\\WEDDING\\IMG_7674.jpg",
+    "width": 909,
+    "height": 1200,
+    "files": {
+      "avif": {
+        "path": "/images/hanna/wedding-window.avif",
+        "bytes": 39882
+      },
+      "webp": {
+        "path": "/images/hanna/wedding-window.webp",
+        "bytes": 36230
+      },
+      "jpg": {
+        "path": "/images/hanna/wedding-window.jpg",
+        "bytes": 85727
+      }
+    }
+  },
+  {
+    "name": "wedding-kiss",
+    "source": "D:\\Аня сайт\\WEDDING\\IMG_7693.jpg",
+    "width": 900,
+    "height": 1200,
+    "files": {
+      "avif": {
+        "path": "/images/hanna/wedding-kiss.avif",
+        "bytes": 68943
+      },
+      "webp": {
+        "path": "/images/hanna/wedding-kiss.webp",
+        "bytes": 58602
+      },
+      "jpg": {
+        "path": "/images/hanna/wedding-kiss.jpg",
+        "bytes": 131918
+      }
+    }
+  },
+  {
+    "name": "wedding-wide",
+    "source": "D:\\Аня сайт\\WEDDING\\IMG_8681.jpg",
+    "width": 1200,
+    "height": 916,
+    "files": {
+      "avif": {
+        "path": "/images/hanna/wedding-wide.avif",
+        "bytes": 100847
+      },
+      "webp": {
+        "path": "/images/hanna/wedding-wide.webp",
+        "bytes": 102398
+      },
+      "jpg": {
+        "path": "/images/hanna/wedding-wide.jpg",
+        "bytes": 186874
+      }
+    }
+  },
+  {
+    "name": "wedding-eiffel",
+    "source": "D:\\Аня сайт\\WEDDING\\IMG_9752.jpg",
+    "width": 910,
+    "height": 1200,
+    "files": {
+      "avif": {
+        "path": "/images/hanna/wedding-eiffel.avif",
+        "bytes": 143364
+      },
+      "webp": {
+        "path": "/images/hanna/wedding-eiffel.webp",
+        "bytes": 168494
+      },
+      "jpg": {
+        "path": "/images/hanna/wedding-eiffel.jpg",
+        "bytes": 239481
+      }
+    }
+  },
+  {
+    "name": "wedding-portrait",
+    "source": "D:\\Аня сайт\\WEDDING\\IMG_9758.jpg",
+    "width": 900,
+    "height": 1200,
+    "files": {
+      "avif": {
+        "path": "/images/hanna/wedding-portrait.avif",
+        "bytes": 78812
+      },
+      "webp": {
+        "path": "/images/hanna/wedding-portrait.webp",
+        "bytes": 79764
+      },
+      "jpg": {
+        "path": "/images/hanna/wedding-portrait.jpg",
+        "bytes": 152515
+      }
+    }
+  }
+]

@@ -51,7 +51,7 @@ describe('web-signature API handlers (published host)', () => {
 
   test('booking sends to the default chat with action buttons', async () => {
     calls.length = 0
-    const response = await booking(bookingRequest({ name: 'SMOKE TEST', shootType: 'portrait', contactMethod: 'email', contact: 'a@b.co', date: tomorrow() }))
+    const response = await booking(bookingRequest({ name: 'SMOKE TEST', shootType: 'individual', contactMethod: 'email', contact: 'a@b.co', date: tomorrow() }))
     assert.equal(response.status, 201)
     assert.equal(calls.length, 1)
     assert.equal(calls[0].method, 'sendMessage')
