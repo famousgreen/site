@@ -80,22 +80,22 @@
     }
   },
   {
-    "name": "about-hanna",
-    "source": "D:\\Аня сайт\\INDIVIDUAL\\56A83E02-7B29-4275-814D-EFF8A2D13E32.jpg",
-    "width": 900,
-    "height": 1200,
+    "name": "about-hanna-camera",
+    "source": "c7db592f-a5fa-4691-91e3-3a494287d30d.jpg",
+    "width": 1200,
+    "height": 1800,
     "files": {
       "avif": {
-        "path": "/images/hanna/about-hanna.avif",
-        "bytes": 98725
+        "path": "/images/hanna/about-hanna-camera.avif",
+        "bytes": 115925
       },
       "webp": {
-        "path": "/images/hanna/about-hanna.webp",
-        "bytes": 99264
+        "path": "/images/hanna/about-hanna-camera.webp",
+        "bytes": 127234
       },
       "jpg": {
-        "path": "/images/hanna/about-hanna.jpg",
-        "bytes": 179053
+        "path": "/images/hanna/about-hanna-camera.jpg",
+        "bytes": 258471
       }
     }
   },

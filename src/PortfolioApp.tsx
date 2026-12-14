@@ -167,7 +167,7 @@ function About({ t, onBook }: { t: Dict; onBook: () => void }) {
         </div>
       </div>
       <figure className="about-photo">
-        <Picture name="about-hanna" alt={t.about.alt} />
+        <Picture name="about-hanna-camera" alt={t.about.alt} />
         <figcaption>Hanna · Paris / Normandie</figcaption>
       </figure>
     </section>
