@@ -9,15 +9,15 @@ const noOverflow = async (page: Page) => {
   expect(sizes.doc).toBeLessThanOrEqual(sizes.view)
 }
 
-test('sections are ordered About, Shoots, Cases', async ({ page }) => {
+test('sections are ordered Shoots, About, Cases', async ({ page }) => {
   await page.goto(url)
   const tops = await page.evaluate(() =>
-    ['about', 'work', 'cases'].map((id) => document.getElementById(id)!.getBoundingClientRect().top + window.scrollY),
+    ['work', 'about', 'cases'].map((id) => document.getElementById(id)!.getBoundingClientRect().top + window.scrollY),
   )
   expect(tops[0]).toBeLessThan(tops[1])
   expect(tops[1]).toBeLessThan(tops[2])
   const links = await page.locator('.desktop-nav a').allTextContents()
-  expect(links).toEqual(['About', 'Shoots', 'Cases'])
+  expect(links).toEqual(['Shoots', 'About', 'Cases'])
 })
 
 for (const width of [768, 1024, 1440]) {
@@ -106,7 +106,7 @@ test.describe('desktop header', () => {
     await expect(page.locator('.desktop-nav')).toBeHidden()
     await expect(page.locator('.lang-switch button')).toHaveCount(4)
     await page.getByRole('button', { name: 'Open menu' }).click()
-    await expect(page.locator('#mobile-menu a')).toHaveText(['About', 'Shoots', 'Cases'])
+    await expect(page.locator('#mobile-menu a')).toHaveText(['Shoots', 'About', 'Cases'])
     await noOverflow(page)
   })
 })

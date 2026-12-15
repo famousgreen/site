@@ -254,8 +254,8 @@ function Portfolio({ t, lang, onLang }: { t: Dict; lang: Lang; onLang: (lang: La
             <div className="photo-grid">{heroPhotos.map((name, index) => <figure className={`photo photo-${index + 1}`} key={name}><Picture name={name} alt={t.hero.alts[index]} loading={index < 2 ? 'eager' : 'lazy'} /><figcaption>0{index + 1} / 04</figcaption></figure>)}</div>
           </div>
         </section>
-        <About lang={lang} onBook={() => open()} />
         <ShootSection t={t} onBook={open} />
+        <About lang={lang} onBook={() => open()} />
         <Cases lang={lang} onOpen={openStory} />
         <section className="closing"><h2>{t.closing.title}</h2><button className="primary-cta light" type="button" onClick={() => open()}>{t.closing.cta}<ArrowUpRight aria-hidden="true" /></button></section>
       </main>

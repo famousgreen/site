@@ -7,7 +7,7 @@ test('homepage uses real optimized photos and required section order', async ({ 
   await expect(page.getByRole('heading', { level: 1, name: 'Hanna Chauvat' })).toBeVisible()
   await expect(page.locator('.photo-grid .photo')).toHaveCount(4)
   const sections = await page.locator('main > section').evaluateAll((nodes) => nodes.map((node) => node.id || node.className))
-  expect(sections.slice(0, 3)).toEqual(['top', 'about', 'work'])
+  expect(sections.slice(0, 3)).toEqual(['top', 'work', 'about'])
   const imageUrls = await page.locator('main img').evaluateAll((images) => images.map((image) => image.getAttribute('src')))
   expect(imageUrls.some((src) => src?.includes('/images/portfolio/'))).toBe(false)
   expect(imageUrls.every((src) => src?.includes('/images/hanna/'))).toBe(true)
@@ -72,6 +72,19 @@ test('booking honeypot is invisible and unreachable, and submit still succeeds w
 })
 
 for (const width of [320, 390, 768, 1440]) {
+  test(`Shoots precede About, directly followed, at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto(url)
+    const order = await page.evaluate(() => {
+      const top = (id: string) => document.getElementById(id)!.getBoundingClientRect().top + window.scrollY
+      return { ids: [...document.querySelectorAll('main > section')].map((node) => node.id), work: top('work'), about: top('about'), cases: top('cases') }
+    })
+    expect(order.ids.slice(0, 4)).toEqual(['top', 'work', 'about', 'cases'])
+    expect(order.work).toBeLessThan(order.about)
+    expect(order.about).toBeLessThan(order.cases)
+  })
+
+
   test(`portfolio and blog have no horizontal overflow at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     for (const route of ['/', '/blog']) {
@@ -81,8 +94,8 @@ for (const width of [320, 390, 768, 1440]) {
       if (route === '/' && width < 700) {
         const gap = await page.evaluate(() => {
           const photos = document.querySelector('.photo-grid')!.getBoundingClientRect()
-          const about = document.querySelector('#about')!.getBoundingClientRect()
-          return about.top - photos.bottom
+          const next = document.querySelector('#work')!.getBoundingClientRect()
+          return next.top - photos.bottom
         })
         expect(gap).toBeLessThanOrEqual(80)
       }
