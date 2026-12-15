@@ -192,7 +192,7 @@ export function About({ lang, onBook }: { lang: Lang; onBook: () => void }) {
           <h3>{copy.lead}</h3>
           {copy.paragraphs.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
           <div className="about-actions">
-            <button className="text-cta" type="button" onClick={onBook}>{copy.cta}<ArrowUpRight aria-hidden="true" /></button>
+            <button className="primary-cta" type="button" onClick={onBook}>{copy.cta}<ArrowUpRight aria-hidden="true" /></button>
             <a className="social-icon" href="#" aria-label="Instagram, link pending confirmation" aria-disabled="true" onClick={(event) => event.preventDefault()}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r=".75" fill="currentColor" stroke="none" /></svg></a>
             <a className="social-icon" href="#" aria-label="Threads, link pending confirmation" aria-disabled="true" onClick={(event) => event.preventDefault()}><AtSign aria-hidden="true" /></a>
           </div>

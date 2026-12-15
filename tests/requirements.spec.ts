@@ -148,3 +148,47 @@ test('legal pages show verified data without raw placeholders', async ({ page })
   await expect(page.locator('main')).toContainText('Telegram')
   await expect(page.locator('main')).toContainText('localStorage')
 })
+
+for (const [width, height] of [[1920, 1080], [2560, 1440], [3840, 2160]] as const) {
+  test(`2K/4K layout at ${width}px scales without overflow and keeps the booking dialog on screen`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await page.goto(url)
+    const sizes = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }))
+    expect(sizes.scroll).toBeLessThanOrEqual(sizes.client)
+    const title = await page.locator('.hero h1').boundingBox()
+    expect(title!.x + title!.width).toBeLessThanOrEqual(width)
+    expect(title!.width).toBeGreaterThan(width * 0.5)
+    await page.getByRole('button', { name: 'Book a shoot' }).first().click()
+    const dialog = await page.getByRole('dialog').boundingBox()
+    expect(dialog!.y).toBeGreaterThanOrEqual(0)
+    expect(dialog!.y + dialog!.height).toBeLessThanOrEqual(height)
+  })
+}
+
+test('About uses the site CTA and shows the compact numbers block under geography', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(url)
+  const cta = page.locator('#about .about-actions button')
+  await expect(cta).toHaveClass(/primary-cta/)
+  const style = await cta.evaluate((node) => { const s = getComputedStyle(node); return { bg: s.backgroundColor, color: s.color } })
+  expect(style).toEqual({ bg: 'rgb(0, 0, 0)', color: 'rgb(255, 255, 255)' })
+  const geo = await page.locator('#about .about-geo').boundingBox()
+  const facts = await page.locator('#about .about-facts').boundingBox()
+  expect(facts!.y).toBeGreaterThanOrEqual(geo!.y + geo!.height - 1)
+  expect(Math.abs(facts!.x - geo!.x)).toBeLessThan(2)
+  const number = await page.locator('#about .about-facts dt').first().evaluate((node) => parseFloat(getComputedStyle(node).fontSize))
+  expect(number).toBeLessThanOrEqual(44)
+})
+
+test('Shoot cards share one left edge for heading, copy and prices', async ({ page }) => {
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto(url)
+    const card = page.locator('.shoot-card').first()
+    const heading = (await card.locator('h3').boundingBox())!.x
+    const copy = (await card.locator(':scope > p').boundingBox())!.x
+    const prices = (await card.locator('.package-block').boundingBox())!.x
+    expect(Math.abs(heading - copy)).toBeLessThanOrEqual(5)
+    expect(Math.abs(prices - copy)).toBeLessThanOrEqual(1)
+  }
+})
