@@ -9,14 +9,16 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 // https://vite.dev/config/
 const siteOrigin = (process.env.SITE_ORIGIN || process.env.VITE_SITE_ORIGIN || 'https://paris-photographer.apps.grok.bot').replace(/\/$/, '')
 
-export default defineConfig({
-  base: process.env.GITHUB_PAGES === 'true' ? '/site/' : '/',
+export default defineConfig(({ mode }) => ({
+  base: mode !== 'tige-hosted' && process.env.GITHUB_PAGES === 'true' ? '/site/' : '/',
+  publicDir: mode === 'tige-hosted' ? false : 'public',
   define: {
     'import.meta.env.VITE_SITE_ORIGIN': JSON.stringify(siteOrigin),
+    'import.meta.env.TIGE_HOSTED_DEMO': JSON.stringify(mode === 'tige-hosted'),
   },
   build: {
     rolldownOptions: {
-      input: {
+      input: mode === 'tige-hosted' ? { fleurs: path.resolve(__dirname, 'fleurs/index.html') } : {
         portfolio: path.resolve(__dirname, 'index.html'),
         ...(process.env.GITHUB_PAGES === 'true' ? {} : {
           fleurs: path.resolve(__dirname, 'fleurs/index.html'),
@@ -31,4 +33,4 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
     },
   },
-})
+}))

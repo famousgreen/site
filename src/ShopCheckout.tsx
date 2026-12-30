@@ -3,7 +3,7 @@ import type { FormEvent, ReactNode } from 'react'
 import { ArrowRight, Camera, Check, Clock3, EyeOff, LockKeyhole, MapPin, PencilLine, Phone, UserRound } from 'lucide-react'
 import { ShopCardWriter } from './ShopCardWriter'
 import { shopDeliveryWindows } from './shop-catalog'
-import { euro, todayInParis } from './shop-client'
+import { euro, hostedShopDemo, todayInParis } from './shop-client'
 import './shop-checkout.css'
 
 type CheckoutMode = 'demo' | 'manual' | 'stripe' | 'disabled'
@@ -96,11 +96,12 @@ export function ShopCheckout({ mode, sending, onSubmit, draft, onDraft, summary,
     <section className="tige-checkout-recipient" aria-labelledby={`${id}-recipient`}>
       <h3 id={`${id}-recipient`} ref={recipientHeading} tabIndex={-1}>Destinataire</h3>
       {editing ? <form className="tige-form tige-checkout-card tige-recipient-form" onSubmit={saveRecipient}>
-        <label>Nom du destinataire<input ref={nameInput} required name="name" autoComplete="shipping name" maxLength={100} defaultValue={recipient?.recipient} /></label>
-        <label>Adresse à Paris<input required name="address" autoComplete="shipping street-address" maxLength={200} defaultValue={recipient?.address} /></label>
+        {hostedShopDemo && <p className="tige-note">Les coordonnées fictives sont préremplies pour essayer la livraison.</p>}
+        <label>Nom du destinataire<input ref={nameInput} required name="name" autoComplete={hostedShopDemo ? 'off' : 'shipping name'} maxLength={100} defaultValue={recipient?.recipient ?? (hostedShopDemo ? 'Camille Démonstration' : '')} /></label>
+        <label>Adresse à Paris<input required name="address" autoComplete={hostedShopDemo ? 'off' : 'shipping street-address'} maxLength={200} defaultValue={recipient?.address ?? (hostedShopDemo ? '12 rue des Fleurs' : '')} /></label>
         <div className="tige-form-row tige-checkout-address-row">
-          <label>Code postal<input required name="postcode" inputMode="numeric" autoComplete="shipping postal-code" pattern="750(0[1-9]|1[0-9]|20)|75116" title="Un code postal de Paris" placeholder="75011" maxLength={5} defaultValue={recipient?.postalCode} /></label>
-          <label>Date de livraison<input required type="date" name="date" min={todayInParis()} defaultValue={recipient?.date} /></label>
+          <label>Code postal<input required name="postcode" inputMode="numeric" autoComplete={hostedShopDemo ? 'off' : 'shipping postal-code'} pattern="750(0[1-9]|1[0-9]|20)|75116" title="Un code postal de Paris" placeholder="75011" maxLength={5} defaultValue={recipient?.postalCode ?? (hostedShopDemo ? '75011' : '')} /></label>
+          <label>Date de livraison<input required type="date" name="date" min={todayInParis()} defaultValue={recipient?.date ?? (hostedShopDemo ? todayInParis() : '')} /></label>
         </div>
         {validation && <p className="tige-error" role="alert">{validation}</p>}
         <div className="tige-recipient-actions">
@@ -134,10 +135,10 @@ export function ShopCheckout({ mode, sending, onSubmit, draft, onDraft, summary,
             checked={Boolean(draft.surprise)} onChange={(surprise) => update({ surprise })} disabled={sending} />
           {photoAvailable && <CheckoutToggle id={`${id}-photo`} label="Photo avant livraison" description="L’atelier ajoute la photo dans vos commandes. Vous aurez 15 min pour répondre."
             icon={<Camera size={17} />} checked={Boolean(draft.photo)} onChange={(photo) => update({ photo })} disabled={sending} />}
-          <CheckoutToggle id={`${id}-call`} label="Appeler avant l’arrivée" description="Transmettre une demande d’appel à l’atelier." icon={<Phone size={17} />}
-            checked={Boolean(draft.call)} onChange={(call) => update(call ? { call } : { call, phone: undefined })} disabled={sending} />
+          <CheckoutToggle id={`${id}-call`} label="Appeler avant l’arrivée" description={hostedShopDemo ? 'Option simulée : aucun appel ne sera passé.' : 'Transmettre une demande d’appel à l’atelier.'} icon={<Phone size={17} />}
+            checked={Boolean(draft.call)} onChange={(call) => update(call ? { call, ...(hostedShopDemo ? { phone: '06 39 98 00 01' } : {}) } : { call, phone: undefined })} disabled={sending} />
           {draft.call && <label className="tige-checkout-phone">Téléphone du destinataire
-            <input required type="tel" autoComplete="shipping tel" maxLength={24} placeholder="06 12 34 56 78"
+            <input required type="tel" autoComplete={hostedShopDemo ? 'off' : 'shipping tel'} maxLength={24} placeholder="06 12 34 56 78"
               value={draft.phone ?? ''} disabled={sending} onChange={(event) => update({ phone: event.target.value })} />
           </label>}
         </section>
@@ -163,7 +164,7 @@ export function ShopCheckout({ mode, sending, onSubmit, draft, onDraft, summary,
           {editing && <p className="tige-note">Enregistrez le destinataire pour continuer.</p>}
           {writing && <p className="tige-note">Enregistrez ou fermez la carte pour continuer.</p>}
           <button className="tige-button tige-wide tige-checkout-submit" disabled={sending || editing || !recipient || writing || mode === 'disabled'} type="submit" aria-describedby={`${id}-payment`}>
-            <span>{sending ? 'Envoi en cours…' : mode === 'stripe' ? 'Payer avec Stripe' : 'Envoyer la commande'}</span><strong>{euro(total)}</strong><ArrowRight size={17} aria-hidden="true" />
+            <span>{sending ? 'Envoi en cours…' : hostedShopDemo ? 'Simuler la commande' : mode === 'stripe' ? 'Payer avec Stripe' : 'Envoyer la commande'}</span><strong>{euro(total)}</strong><ArrowRight size={17} aria-hidden="true" />
           </button>
         </div>
       </div>

@@ -23,6 +23,7 @@ export type ShopAccountData = {
   orders?: ShopOrder[]
   reminders?: ShopReminder[]
 }
+export const hostedShopDemo = import.meta.env.TIGE_HOSTED_DEMO === true
 
 export const euro = (cents: number) => new Intl.NumberFormat('fr-FR', {
   style: 'currency', currency: 'EUR', maximumFractionDigits: cents % 100 ? 2 : 0,
@@ -62,6 +63,13 @@ const shopErrors: Record<string, string> = {
 }
 
 export async function shopApi<T>(path: string, method = 'GET', body?: object): Promise<T> {
+  if (hostedShopDemo) {
+    const { hostedShopRequest, HostedDemoError } = await import('./shop-host-demo')
+    try { return await hostedShopRequest(path, method, body) as T } catch (reason) {
+      if (reason instanceof HostedDemoError) throw new ShopRequestError(reason.message, reason.status)
+      throw new ShopRequestError('La simulation est momentanément indisponible.', 0)
+    }
+  }
   let response: Response
   try {
     response = await fetch(`/api/shop${path}`, {

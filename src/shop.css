@@ -29,6 +29,7 @@ button:not(:disabled) { cursor: pointer; }
 :where(button, a, input, textarea, select):focus-visible { outline: 2px solid var(--red); outline-offset: 4px; }
 h1, h2, h3, p, figure { margin: 0; }
 .tige-wrap { width: min(100% - 40px, 1140px); margin-inline: auto; }
+.tige-hosted-disclosure { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 9px; padding: 8px 11px; margin-block: 9px 0; background: var(--green); color: var(--ink); border-radius: 12px; font-size: 11px; }
 .tige-visually-hidden { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
 .tige-skip { position: fixed; inset: 12px auto auto 12px; z-index: 20; transform: translateY(-180%); background: white; padding: 10px 16px; }
 .tige-skip:focus { transform: none; }

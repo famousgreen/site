@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "tsx server/index.ts",
     "build": "tsc -b && vite build && node scripts/prerender.mjs",
+    "build:tige-host": "node scripts/package-tige-host.mjs",
     "lint": "oxlint",
     "typecheck": "tsc -b --pretty false",
     "test:ui": "playwright test --reporter=line",

@@ -8,7 +8,7 @@ import type { CheckoutDelivery, CheckoutDraft } from './ShopCheckout'
 import { shopDelivery, shopPlans, shopProducts } from './shop-catalog'
 import type { ShopProduct } from './shop-catalog'
 import { shopCart, useShopCart } from './shop-cart'
-import { euro, photoUrl, shopApi, todayInParis } from './shop-client'
+import { euro, hostedShopDemo, photoUrl, shopApi, todayInParis } from './shop-client'
 import type { Lines, ShopReminder } from './shop-client'
 
 const noteKey = 'tige-v1-card'
@@ -37,6 +37,7 @@ const dateLabel = (day: string) => parisDate.format(new Date(`${day}T12:00:00Z`)
 const dayDistance = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000)
 
 function storedNote() {
+  if (hostedShopDemo) return ''
   try { return (sessionStorage.getItem(noteKey) ?? '').slice(0, 300) } catch { return '' }
 }
 
@@ -92,7 +93,7 @@ function ProductCard({ product, variants, add, open, eager }: { product: ShopPro
 }
 
 export default function Shop() {
-  const [accountReturn] = useState(() => new URLSearchParams(location.search).get('compte'))
+  const [accountReturn] = useState(() => hostedShopDemo ? null : new URLSearchParams(location.search).get('compte'))
   const [products, setProducts] = useState(shopProducts)
   const [cards, setCards] = useState<ShopCard[]>([])
   const [deliveryFee, setDeliveryFee] = useState(shopDelivery)
@@ -121,7 +122,7 @@ export default function Shop() {
   const [returnToCheckout, setReturnToCheckout] = useState(false)
   const [sending, setSending] = useState(false)
   const checkoutRequest = useRef<{ payload: string; key: string } | undefined>(undefined)
-  const [paymentNotice, setPaymentNotice] = useState(() => new URLSearchParams(location.search).get('checkout'))
+  const [paymentNotice, setPaymentNotice] = useState(() => hostedShopDemo ? null : new URLSearchParams(location.search).get('checkout'))
   const count = cart.reduce((sum, line) => sum + line.quantity, 0)
   const findProduct = (id: string) => products.find((item) => item.id === id && item.active)
   const currentLines = cart.map((line) => ({ ...line, product: findProduct(line.id) }))
@@ -184,6 +185,7 @@ export default function Shop() {
   }, [applyCatalog])
 
   useEffect(() => {
+    if (hostedShopDemo) return
     try { if (note) sessionStorage.setItem(noteKey, note); else sessionStorage.removeItem(noteKey) } catch { /* card remains usable */ }
   }, [note])
 
@@ -194,6 +196,7 @@ export default function Shop() {
   }, [notice])
 
   useEffect(() => {
+    if (hostedShopDemo) return
     const query = new URLSearchParams(location.search)
     const id = query.get('order')
     if (query.get('checkout') !== 'success' || !id || !/^[a-z0-9-]+$/i.test(id)) return
@@ -415,6 +418,10 @@ export default function Shop() {
       </div>
     </header>
     <main>
+      {hostedShopDemo && <aside className="tige-wrap tige-hosted-disclosure" aria-label="Mode de démonstration">
+        <strong>Vitrine de démonstration</strong>
+        <span>Composez et simulez une commande dans cet onglet. Aucun paiement, aucun envoi : n’utilisez pas de vraies coordonnées.</span>
+      </aside>}
       {paymentNotice && <div className="tige-payment-note" role="status">{paymentNotice === 'cancelled' ? 'Paiement interrompu. Retrouvez la commande en attente dans votre compte.' : paymentNotice === 'paid' ? 'Paiement confirmé par Stripe. Merci pour votre commande !' : 'Retour de Stripe : consultez votre compte pour suivre la confirmation du paiement.'} <button type="button" aria-label="Fermer le message" onClick={() => setPaymentNotice(null)}><X size={16} /></button></div>}
       <section className="tige-home tige-wrap" aria-labelledby="home-title">
         <h1 id="home-title">À qui voulez-vous<br /><em>faire plaisir ?</em></h1>
@@ -499,7 +506,7 @@ export default function Shop() {
       <div className="tige-wrap">
         <div className="tige-footer-main">
           <div><a className="tige-logo" href="#accueil" aria-label="Tige, retour à l’accueil">tige<span>.</span></a><p>Un atelier floral à Paris.</p></div>
-          <nav aria-label="Liens de pied de page"><a href="#boutique">Les bouquets</a><a href="#marche">Le petit marché</a><a href="#abonnements">Le Club Tige</a><button type="button" onClick={() => openAccount()}>Mon compte</button></nav>
+          <nav aria-label="Liens de pied de page"><a href="#boutique">Les bouquets</a><a href="#marche">Le petit marché</a><a href="#abonnements">Le Club Tige</a><button type="button" onClick={() => openAccount()}>Mon compte</button>{hostedShopDemo && <a href="/credits.txt">Crédits photos</a>}</nav>
           <a className="tige-footer-top" href="#accueil" aria-label="Retour en haut"><ArrowDown size={20} /></a>
         </div>
         <p className="tige-footer-meta">TIGE · ATELIER FLORAL · PARIS</p>
@@ -516,7 +523,7 @@ export default function Shop() {
     </Modal>}
     {panel === 'basket' && <Modal key={showingCheckout ? 'checkout' : 'basket'} title={receipt ? 'Merci !' : showingCheckout ? 'Livraison et paiement' : 'Votre panier'} close={() => view(null)}
       busy={sending} back={showingCheckout ? () => { setOrdering(false); setError('') } : undefined}>
-      {receipt ? <div className="tige-empty"><Check size={35} strokeWidth={1.3} /><p>{checkoutMode === 'demo' ? 'Commande de démonstration reçue. Aucun paiement ni livraison.' : checkoutMode === 'stripe' ? 'Paiement confirmé par Stripe.' : 'Commande reçue. Aucun paiement en ligne n’a été prélevé.'}</p><p className="tige-note">Référence : {receipt}</p><button className="tige-button" type="button" onClick={() => view(null)}>Retour aux fleurs <ArrowRight size={16} /></button></div>
+      {receipt ? <div className="tige-empty"><Check size={35} strokeWidth={1.3} /><p>{hostedShopDemo ? 'Simulation enregistrée dans cet onglet. Aucun paiement ni livraison.' : checkoutMode === 'demo' ? 'Commande de démonstration reçue. Aucun paiement ni livraison.' : checkoutMode === 'stripe' ? 'Paiement confirmé par Stripe.' : 'Commande reçue. Aucun paiement en ligne n’a été prélevé.'}</p><p className="tige-note">Référence : {receipt}</p><button className="tige-button" type="button" onClick={() => view(null)}>Retour aux fleurs <ArrowRight size={16} /></button></div>
         : !cart.length ? <div className="tige-empty"><ShoppingBag size={35} strokeWidth={1.25} /><p>Il n’y a pas encore d’article dans votre panier.</p><button className="tige-button" type="button" onClick={() => explore()}>Voir les bouquets <ArrowRight size={16} /></button></div>
           : <>
             {unavailable && <p className="tige-error" role="status">Une quantité a changé. Modifiez le panier avant de commander.</p>}

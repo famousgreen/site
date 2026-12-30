@@ -4,7 +4,7 @@ import type { FormEvent } from 'react'
 import { CustomerOrderPhoto } from './ShopOrderPhoto'
 import type { OrderPhotoReviewView, PhotoDecision } from './ShopOrderPhoto'
 import { isShopDeliveryWindow, shopDeliveryWindows, shopPlans } from './shop-catalog'
-import { euro, orderLabel, shopApi, ShopRequestError, todayInParis } from './shop-client'
+import { euro, hostedShopDemo, orderLabel, shopApi, ShopRequestError, todayInParis } from './shop-client'
 import type { Lines, ShopAccountData, ShopOrder, ShopProvider, ShopReminder, ShopUser } from './shop-client'
 import './shop-account.css'
 
@@ -362,7 +362,7 @@ export function ShopAccount({ mode, plan, setPlan, reorder, onAuthenticated, onS
         form.reset()
       } else {
         await shopApi('/subscriptions', 'POST', { email: fields.email, planId: plan })
-        setMessage('Votre intérêt a été enregistré. Aucun prélèvement ni abonnement actif.')
+        setMessage(hostedShopDemo ? 'Formule simulée. Aucune inscription et aucun prélèvement.' : 'Votre intérêt a été enregistré. Aucun prélèvement ni abonnement actif.')
         form.reset()
       }
     } catch (reason) {
@@ -542,7 +542,8 @@ export function ShopAccount({ mode, plan, setPlan, reorder, onAuthenticated, onS
           <button type="submit" className="tige-button tige-wide" disabled={sending}>Continuer avec {providerName[linkProvider]} <ArrowRight size={17} /></button>
         </form>}
       </section>}
-      <button className="tige-text-button tige-account-logout" type="button" disabled={sending} onClick={() => void logout()}><LogOut size={15} aria-hidden="true" /> Se déconnecter</button>
+      {hostedShopDemo ? <p className="tige-note">Compte fictif : les simulations restent dans cet onglet et ne sont pas envoyées à Tige.</p>
+        : <button className="tige-text-button tige-account-logout" type="button" disabled={sending} onClick={() => void logout()}><LogOut size={15} aria-hidden="true" /> Se déconnecter</button>}
     </div> : <div className="tige-account">
       {!onAuthenticated && section === 'calendar' && calendar}
       {authentication}
@@ -564,7 +565,7 @@ export function ShopAccount({ mode, plan, setPlan, reorder, onAuthenticated, onS
       <p>Un bouquet de saison livré à Paris, selon le rythme qui vous convient.</p>
       <form className="tige-form" onSubmit={submit}>
         <fieldset className="tige-plans"><legend>Choisissez votre rythme</legend>{shopPlans.map((item) => <label key={item.id}><input type="radio" name="plan" value={item.id} checked={plan === item.id} onChange={() => setPlan(item.id)} /><span>{item.name}</span><strong>{euro(item.price)} <small>/ bouquet</small></strong></label>)}</fieldset>
-        <p className="tige-note">Liste d’intérêt uniquement. Aucun paiement demandé.</p>
+        <p className="tige-note">{hostedShopDemo ? 'Essayez le choix d’une formule. Cette vitrine n’envoie aucune inscription.' : 'Liste d’intérêt uniquement. Aucun paiement demandé.'}</p>
         <button type="submit" className="tige-button tige-wide" disabled={sending}>Ça m’intéresse <ArrowRight size={17} /></button>
       </form>
     </>}
