@@ -6,6 +6,10 @@
   --wine: #7a2e28;
   --ease: cubic-bezier(.22, .61, .36, 1);
   --grotesk: 'Inter Variable', Arial, sans-serif;
+  --desktop-gutter: 40px;
+  /* The booking edge sits at 87% on wide screens; reserve enough space
+     for the four language buttons and a gap on narrower desktops. */
+  --header-booking-tail: max(calc(13vw / var(--z, 1)), 184px);
   min-height: calc(100svh / var(--z, 1));
   overflow-x: clip;
   background: var(--paper);
@@ -94,7 +98,8 @@
   text-underline-offset: 5px;
 }
 
-.desktop-nav { display: none; }
+.desktop-nav,
+.desktop-booking { display: none; }
 
 .menu-toggle {
   width: 40px;
@@ -553,21 +558,16 @@ footer small { color: var(--quiet); font-family: var(--mono); font-size: 9px; }
 .booking-modal button { font-family: var(--grotesk); }
 
 @media (min-width: 700px) {
-  .site-header { height: 72px; padding: 0 40px; }
+  .site-header { height: 72px; padding: 0 var(--desktop-gutter); }
   .wordmark { font-size: 12px; }
   .header-tools { gap: 28px; }
   .menu-toggle { display: none; }
   .desktop-nav { display: flex; align-items: center; gap: 28px; }
-  .desktop-nav a,
-  .desktop-nav button {
-    border: 0;
-    background: transparent;
+  .desktop-nav a {
     color: inherit;
-    cursor: pointer;
     font-size: 12px;
     text-decoration: none;
   }
-  .desktop-nav button { min-height: 38px; padding: 0 18px; border: 1px solid rgba(12, 12, 12, .35); border-radius: 6px; background: #fff; color: var(--ink); font-weight: 800; }
 
   .hero { padding: 104px 40px 80px; }
   .hero-meta { margin-bottom: 20px; font-size: 11px; }
@@ -1006,12 +1006,17 @@ footer small { color: var(--quiet); font-family: var(--mono); font-size: 9px; }
 .cases,
 .work { scroll-margin-top: 60px; }
 
-/* Header layout: nav centred, languages far right */
+/* Keep the languages on their own track, beyond the booking edge. */
 @media (min-width: 980px) {
   .site-header { display: grid; grid-template-columns: 1fr auto 1fr; }
+  .site-header.has-booking {
+    grid-template-columns: auto minmax(0, 1fr) auto calc(var(--header-booking-tail) - var(--desktop-gutter));
+    gap: 0;
+  }
   .wordmark { justify-self: start; }
   .header-tools { justify-self: end; }
   .desktop-nav { justify-self: center; }
+  .desktop-booking { display: block; }
 }
 
 /* 2026 editorial portfolio */
@@ -1036,7 +1041,18 @@ picture img { width: 100%; }
 }
 .primary-cta svg { width: 16px; height: 16px; }
 .primary-cta.light { border-color: #fff; background: #fff; color: #000; }
-.desktop-nav .book-button { min-height: 40px; padding: 0 16px; border: 1px solid #000; border-radius: 5px; background: #000; color: #fff; font-weight: 750; }
+.desktop-booking {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid #000;
+  border-radius: 5px;
+  background: #000;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 750;
+  white-space: nowrap;
+  cursor: pointer;
+}
 
 .hero h1 {
   display: flex;
@@ -1314,7 +1330,7 @@ footer nav { display: grid; gap: 8px; }
 .viewer-title { padding-top: .12em; line-height: .96; overflow-wrap: normal; }
 
 @media (min-width: 900px) {
-  .hero { padding: 82px 40px 20px; }
+  .hero { padding: 82px var(--desktop-gutter) 20px; }
   .hero-stage { min-height: 0; margin-top: 18px; }
   .hero-intro {
     position: static;
@@ -1439,9 +1455,23 @@ footer nav { display: grid; gap: 8px; }
   background: var(--paper);
 }
 .booking-footer .submit-booking { width: 100%; min-height: 52px; }
-.booking-modal input:not([type="checkbox"]):focus {
+.booking-modal :is(input, button, a):focus { outline: none; }
+.booking-modal input:not([type="checkbox"], [type="date"]):focus,
+.date-picker:focus-within {
+  border-color: var(--wine);
+  background: #fff;
+}
+.booking-modal :is(button, a, input[type="checkbox"]):focus-visible {
   outline: 2px solid var(--wine);
   outline-offset: -2px;
+}
+.booking-modal :is(button.selected, .submit-booking, .booking-success > button):focus-visible {
+  outline-color: #fff;
+}
+@media (forced-colors: active) {
+  .booking-modal :is(button, a, input[type="checkbox"]):focus-visible { outline-color: Highlight; }
+  .booking-modal input:not([type="checkbox"], [type="date"]):focus,
+  .date-picker:focus-within { border-color: Highlight; }
 }
 .booking-field { display: grid; gap: 8px; }
 .booking-field > label { margin-bottom: 8px; color: #514e49; font-size: 10px; }
@@ -1457,6 +1487,7 @@ footer nav { display: grid; gap: 8px; }
   pointer-events: none;
 }
 .phone-input input { padding-left: 30px; }
+.phone-input input::placeholder { color: var(--quiet); opacity: 1; }
 .date-controls { display: grid; grid-template-columns: minmax(0, 1fr) 48px; gap: 8px; }
 .date-picker {
   position: relative;
@@ -1466,7 +1497,6 @@ footer nav { display: grid; gap: 8px; }
   border-radius: 6px;
   background: rgba(255,255,255,.44);
 }
-.date-picker:focus-within { outline: 2px solid var(--wine); outline-offset: -2px; }
 .date-picker svg { width: 19px; height: 19px; }
 .date-picker input { position: absolute; inset: 0; height: 100%; opacity: 0; cursor: pointer; }
 .date-picker input::-webkit-calendar-picker-indicator {
@@ -1553,5 +1583,12 @@ footer nav { display: grid; gap: 8px; }
 }
 
 @media (min-width: 900px) {
-  .hero h1 { font-size: calc((100vw / var(--z, 1) - 80px) * .12); }
+  .hero h1 { font-size: calc((100vw / var(--z, 1) - 2 * var(--desktop-gutter)) * .12); }
+}
+
+@media (min-width: 980px) {
+  .hero h1 {
+    margin-inline-end: calc(var(--header-booking-tail) - var(--desktop-gutter));
+    font-size: calc((100vw / var(--z, 1) - var(--desktop-gutter) - var(--header-booking-tail)) * .12);
+  }
 }

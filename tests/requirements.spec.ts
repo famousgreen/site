@@ -251,7 +251,7 @@ test('shoot cards link to French service pages independently from booking', asyn
 })
 
 for (const width of [320, 390, 700, 1440]) {
-  test(`Shoot booking actions stay left and service links stay right at ${width}px`, async ({ page }) => {
+  test(`Shoot booking actions align with Details and service links stay right at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await page.goto(url)
     for (const language of ['English', 'Français', 'Українська', 'Русский']) {
@@ -262,6 +262,9 @@ for (const width of [320, 390, 700, 1440]) {
         const rowBox = row.getBoundingClientRect()
         const ctaBox = cta.getBoundingClientRect()
         const linkBox = link.getBoundingClientRect()
+        const details = row.parentElement!.querySelector('h4')!.getBoundingClientRect()
+        const firstPrice = row.parentElement!.querySelector('.package strong')!.getBoundingClientRect()
+        const packages = row.parentElement!.querySelector('.packages')!.getBoundingClientRect()
         const luminance = (color: string) => {
           const channels = color.match(/\d+/g)!.slice(0, 3).map(Number).map((value) => value / 255)
           return channels.map((value) => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4)
@@ -271,14 +274,17 @@ for (const width of [320, 390, 700, 1440]) {
         const surfaceLightness = luminance(getComputedStyle(surface).backgroundColor)
         const linkLightness = luminance(getComputedStyle(link).color)
         return {
-          left: ctaBox.left - rowBox.left, right: rowBox.right - linkBox.right,
+          detailsAlignment: ctaBox.left - details.left, priceAlignment: ctaBox.left - firstPrice.left,
+          positionBelow: ctaBox.top - packages.bottom, right: rowBox.right - linkBox.right,
           overlap: ctaBox.right > linkBox.left && ctaBox.bottom > linkBox.top,
           contrast: (surfaceLightness + .05) / (linkLightness + .05),
         }
       }))
       expect(actions).toHaveLength(4)
       for (const action of actions) {
-        expect(Math.abs(action.left)).toBeLessThan(1)
+        expect(Math.abs(action.detailsAlignment)).toBeLessThan(1)
+        expect(Math.abs(action.priceAlignment)).toBeLessThan(1)
+        expect(action.positionBelow).toBeGreaterThan(0)
         expect(Math.abs(action.right)).toBeLessThan(1)
         expect(action.overlap).toBe(false)
         expect(action.contrast).toBeGreaterThan(4.5)

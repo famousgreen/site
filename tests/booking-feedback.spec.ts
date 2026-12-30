@@ -21,7 +21,7 @@ async function interceptBooking(page: Page) {
   return requests
 }
 
-test('desktop keyboard: single visible focus, permanent plus, date validation and ISO submit', async ({ page }) => {
+test('desktop keyboard: in-bounds focus, permanent plus, date validation and ISO submit', async ({ page }) => {
   const requests = await interceptBooking(page)
   const dialog = await openBooking(page)
   const name = dialog.getByRole('textbox', { name: 'Your name *' })
@@ -31,10 +31,21 @@ test('desktop keyboard: single visible focus, permanent plus, date validation an
   const submit = dialog.getByRole('button', { name: 'Send request' })
 
   await expect(name).toBeFocused()
-  await expect(name).toHaveCSS('outline-width', '2px')
-  await expect(name).toHaveCSS('outline-offset', '-2px')
-  await expect(name).toHaveCSS('box-shadow', 'none')
-  await expect(name).toHaveCSS('outline-color', 'rgb(122, 46, 40)')
+  await expect(name).toHaveCSS('outline-style', 'none')
+  await expect(name).toHaveCSS('border-top-color', 'rgb(122, 46, 40)')
+  for (const field of [name, contact, date]) {
+    await field.click()
+    await expect(field).toBeFocused()
+    await expect(field).toHaveCSS('outline-style', 'none')
+    await expect(field).toHaveCSS('box-shadow', 'none')
+    await expect(field).toHaveCSS('border-top-color', 'rgb(122, 46, 40)')
+    await expect(field).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  }
+  await expect(contact).toHaveAttribute('placeholder', '33 6 00 00 00 00')
+  expect(await contact.evaluate((input) => {
+    const placeholder = getComputedStyle(input, '::placeholder')
+    return { color: placeholder.color, opacity: placeholder.opacity }
+  })).toEqual({ color: 'rgb(107, 103, 96)', opacity: '1' })
   expect(await submit.evaluate((element) => getComputedStyle(element).borderRadius)).toBe(
     await page.locator('.hero-intro .primary-cta').evaluate((element) => getComputedStyle(element).borderRadius),
   )
@@ -55,7 +66,13 @@ test('desktop keyboard: single visible focus, permanent plus, date validation an
   await expect(contact).toHaveValue('819012345678')
   await contact.press('Tab')
   await expect(date).toBeFocused()
+  await expect(date).toHaveCSS('outline-style', 'none')
+  await expect(date).toHaveCSS('border-top-color', 'rgb(122, 46, 40)')
   await expect(native).toHaveAttribute('min', '2027-06-02')
+  await date.press('Tab')
+  await expect(native).toBeFocused()
+  await expect(dialog.locator('.date-picker')).toHaveCSS('outline-style', 'none')
+  await expect(dialog.locator('.date-picker')).toHaveCSS('border-top-color', 'rgb(122, 46, 40)')
 
   await dialog.locator('input[name="consent"]').check()
   for (const invalid of ['31/02/2028', '01/06/2027']) {

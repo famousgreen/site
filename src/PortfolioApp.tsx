@@ -97,12 +97,12 @@ function Header({ t, lang, onLang, onBook }: { t: Dict; lang: Lang; onLang: (lan
   ]
   return (
     <>
-      <header className="site-header">
+      <header className={`site-header${onBook ? ' has-booking' : ''}`}>
         <a className="wordmark" href="/" aria-label="Hanna Chauvat">H. Chauvat</a>
         <nav className="desktop-nav" aria-label="Main">
           {links.map((link) => <a href={link.href} key={link.href}>{link.label}</a>)}
-          {onBook && <button className="book-button" type="button" onClick={onBook}>{t.nav.book}</button>}
         </nav>
+        {onBook && <button className="book-button desktop-booking" type="button" onClick={onBook}>{t.nav.book}</button>}
         <div className="header-tools">
           <LanguageSwitch lang={lang} onChange={onLang} label={t.langLabel} />
           <button className="menu-toggle" type="button" aria-expanded={open} aria-controls="mobile-menu" aria-label={open ? t.menu.close : t.menu.open} onClick={() => setOpen(!open)}>
@@ -161,10 +161,10 @@ function ShootSection({ t, onBook }: { t: Dict; onBook: (shoot: ShootType) => vo
                     </div>
                   ))}
                 </div>
-              </div>
-              <div className="shoot-actions">
-                <button className="primary-cta" type="button" onClick={() => onBook(id)}>{shoot.cta}<ArrowUpRight aria-hidden="true" /></button>
-                <a className="shoot-page-link" href={servicePathByShoot[id]}>{shoot.pageLink}</a>
+                <div className="shoot-actions">
+                  <button className="primary-cta" type="button" onClick={() => onBook(id)}>{shoot.cta}<ArrowUpRight aria-hidden="true" /></button>
+                  <a className="shoot-page-link" href={servicePathByShoot[id]}>{shoot.pageLink}</a>
+                </div>
               </div>
             </article>
           )
@@ -266,7 +266,7 @@ function BookingModal({ t, lang, initialShoot, onClose }: { t: Dict; lang: Lang;
                   <div className="phone-input">
                     <span aria-hidden="true">+</span>
                     <input id="booking-contact" name="contact" type="tel" inputMode="numeric" autoComplete="tel" required
-                      aria-describedby="booking-phone-hint" pattern={whatsappPattern} value={whatsapp}
+                      placeholder="33 6 00 00 00 00" aria-describedby="booking-phone-hint" pattern={whatsappPattern} value={whatsapp}
                       onChange={(event) => {
                         const digits = event.currentTarget.value.trim().replace(/^00/, '').replace(/\D/g, '')
                         if (digits.length <= whatsappMaxDigits) setWhatsApp(digits)
