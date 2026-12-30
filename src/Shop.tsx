@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowDownRight, ArrowRight, ArrowUpRight, CalendarDays, Check, Flower2, Leaf, Minus, Plus, ShoppingBag, Sprout, Truck, UserRound, X } from 'lucide-react'
+import { ArrowDown, ArrowDownRight, ArrowRight, ArrowUpRight, CalendarDays, Check, Flower2, Leaf, MapPin, Minus, Plus, ShoppingBag, Sprout, Truck, UserRound, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { ShopAccount } from './ShopAccount'
@@ -71,19 +71,20 @@ function ProductCard({ product, add, open }: { product: ShopProduct; add: (id: s
 }
 
 export default function Shop() {
+  const [accountReturn] = useState(() => new URLSearchParams(location.search).get('compte'))
   const [products, setProducts] = useState(shopProducts)
   const [cards, setCards] = useState<ShopCard[]>([])
   const [deliveryFee, setDeliveryFee] = useState(shopDelivery)
   const [checkoutMode, setCheckoutMode] = useState<CatalogResponse['modes'][number] | 'disabled'>('disabled')
   const [cart, setCart] = useState<Lines>(storedCart)
   const [filter, setFilter] = useState<Filter>('all')
-  const [panel, setPanel] = useState<Panel>(null)
+  const [panel, setPanel] = useState<Panel>(accountReturn === 'commande' ? 'basket' : accountReturn === 'abonnement' ? 'subscription' : accountReturn ? 'account' : null)
   const [chosen, setChosen] = useState<ShopProduct | null>(null)
   const [plan, setPlan] = useState<(typeof shopPlans)[number]['id']>('mensuel')
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const [receipt, setReceipt] = useState<string>()
-  const [ordering, setOrdering] = useState(false)
+  const [ordering, setOrdering] = useState(accountReturn === 'commande')
   const [returnToCheckout, setReturnToCheckout] = useState(false)
   const [sending, setSending] = useState(false)
   const [checkoutKey, setCheckoutKey] = useState(() => crypto.randomUUID())
@@ -96,6 +97,13 @@ export default function Shop() {
   const subtotal = currentLines.reduce((sum, line) => sum + line.product.price * line.quantity, 0)
   const bouquets = products.filter((p) => p.active && p.category !== 'market' && (filter === 'all' || filter === p.category))
   const market = products.filter((p) => p.active && p.category === 'market')
+
+  useEffect(() => {
+    if (!accountReturn) return
+    const url = new URL(location.href)
+    url.searchParams.delete('compte')
+    history.replaceState(history.state, '', url.pathname + url.search + url.hash)
+  }, [accountReturn])
 
   useEffect(() => {
     let active = true
@@ -228,10 +236,9 @@ export default function Shop() {
 
   return <div className="tige">
     <a className="tige-skip" href="#boutique">Aller aux bouquets</a>
-    <div className="tige-service"><span className="tige-spark">✳</span> Composé à la main. Livré à Paris. <span className="tige-spark">✳</span></div>
     <header className="tige-header">
       <div className="tige-wrap tige-head-layout">
-        <a className="tige-logo" aria-label="Tige, accueil" href="#accueil">tige<span>.</span></a>
+        <a className="tige-logo" aria-label="Tige, accueil" href="#accueil"><Flower2 size={26} strokeWidth={1.5} aria-hidden="true" />tige<span>.</span></a>
         <nav className="tige-nav" aria-label="Boutique">
           <a href="#boutique">Bouquets</a><a href="#marche">Petit marché</a><a href="#abonnements">Abonnements</a>
         </nav>
@@ -245,19 +252,18 @@ export default function Shop() {
       {paymentNotice && <div className="tige-payment-note" role="status">{paymentNotice === 'cancelled' ? 'Paiement interrompu. Retrouvez la commande en attente dans votre compte.' : paymentNotice === 'paid' ? 'Paiement confirmé par Stripe. Merci pour votre commande !' : 'Retour de Stripe : consultez votre compte pour suivre la confirmation du paiement.'} <button type="button" aria-label="Fermer le message" onClick={() => setPaymentNotice(null)}><X size={16} /></button></div>}
       <section className="tige-hero tige-wrap" aria-labelledby="hero-title">
         <div className="tige-hero-copy">
-          <p className="tige-kicker"><span className="tige-kicker-dot" /> ATELIER FLORAL INDÉPENDANT · PARIS</p>
-          <h1 id="hero-title">Les fleurs.<br /><em>Sans occasion.</em></h1>
-          <p>Un jour important, un jour ordinaire. Des bouquets de saison, assemblés à la main et livrés à Paris.</p>
+          <p className="tige-kicker"><MapPin size={14} strokeWidth={1.6} aria-hidden="true" /> ATELIER FLORAL À PARIS</p>
+          <h1 id="hero-title">Le dire avec<br /><em>des fleurs.</em></h1>
+          <p>Des bouquets de saison et des compositions singulières, préparés à la main et livrés à Paris.</p>
           <a className="tige-button" href="#boutique">Découvrir les bouquets <ArrowDownRight size={17} strokeWidth={1.6} /></a>
         </div>
         <figure className="tige-hero-photo">
-          <img src={catalogImage('hero')} alt="Roses pêche et feuillage derrière un voile ensoleillé" width="1280" height="720" fetchPriority="high" />
-          <figcaption className="tige-stamp" aria-label="Le choix de l’atelier">
-            <svg viewBox="0 0 112 112" aria-hidden="true">
-              <defs><path id="tige-stamp-text" d="M56,56m-36,0a36,36 0 1,1 72,0a36,36 0 1,1 -72,0" /></defs>
-              <text><textPath href="#tige-stamp-text" textLength="222">LE CHOIX DE L’ATELIER  •  PARIS  •  </textPath></text>
-            </svg>
-            <Flower2 size={37} strokeWidth={1.35} aria-hidden="true" />
+          <div className="tige-hero-orbit" aria-hidden="true" />
+          <img src={catalogImage('hero-cutout')} alt="Anthurium corail sur une tige diagonale" width="616" height="678" fetchPriority="high" />
+          <figcaption className="tige-hero-caption">
+            <div className="tige-hero-cap-icon"><Flower2 size={23} strokeWidth={1.4} aria-hidden="true" /></div>
+            <div><p className="tige-kicker">LA FLEUR À DÉCOUVRIR</p><p>L’anthurium</p></div>
+            <a href="#boutique" aria-label="Découvrir les fleurs de Tige"><ArrowUpRight size={18} strokeWidth={1.65} /></a>
           </figcaption>
         </figure>
       </section>
@@ -269,7 +275,7 @@ export default function Shop() {
 
       <section className="tige-wrap tige-section" id="boutique" aria-labelledby="bouquets-title">
         <div className="tige-section-head">
-          <div><p className="tige-kicker">01 <span /> LA BOUTIQUE</p><h2 id="bouquets-title">Les bouquets du moment</h2></div>
+          <div><p className="tige-kicker"><span className="tige-kicker-dot" /> LA BOUTIQUE</p><h2 id="bouquets-title">Les bouquets du moment</h2></div>
           <div className="tige-filters" aria-label="Filtrer les bouquets">
             {filterOptions.map((option) => <button key={option.id} type="button" aria-pressed={option.id === filter} onClick={() => setFilter(option.id)}>{option.name}</button>)}
           </div>
@@ -293,7 +299,7 @@ export default function Shop() {
       <section className="tige-market" id="marche" aria-labelledby="marche-title">
         <div className="tige-wrap tige-section">
           <div className="tige-section-head">
-            <div><p className="tige-kicker">02 <span /> À GLISSER DANS LE PANIER</p><h2 id="marche-title">Le petit marché</h2></div>
+            <div><p className="tige-kicker"><span className="tige-kicker-dot" /> À GLISSER DANS LE PANIER</p><h2 id="marche-title">Le petit marché</h2></div>
             <p>Un vase pour les tiges, des macarons pour la table. Le petit plus qui fait plaisir.</p>
           </div>
           <div className="tige-grid">{market.map(productCard)}</div>
@@ -312,7 +318,7 @@ export default function Shop() {
       <section className="tige-wrap tige-section" id="abonnements" aria-labelledby="abonnement-title">
         <div className="tige-split">
           <div className="tige-club">
-            <p className="tige-kicker">03 <span /> LE CLUB TIGE</p>
+            <p className="tige-kicker"><span className="tige-kicker-dot" /> LE CLUB TIGE</p>
             <h2 id="abonnement-title">Des fleurs,<br /><em>plus souvent.</em></h2>
             <p>Douze fois par an ou tous les quinze jours : choisissez le rythme, l’atelier choisit les fleurs de saison.</p>
             <button type="button" className="tige-button" onClick={() => view('subscription')}>Découvrir les formules <ArrowRight size={18} strokeWidth={1.6} /></button>
@@ -320,12 +326,17 @@ export default function Shop() {
           <div className="tige-calendar" id="rappels">
             <CalendarDays size={41} strokeWidth={1.2} />
             <h2>Les dates qui comptent.</h2>
-            <p>Un anniversaire, une rencontre, un premier jour. Ajoutez une date à votre calendrier.</p>
+            <p>Retenez un anniversaire ou une date importante avec un rappel dans votre calendrier ou par e-mail.</p>
             <button type="button" className="tige-text-button" onClick={() => view('reminder')}>Ajouter un rappel <ArrowUpRight size={18} /></button>
           </div>
         </div>
       </section>
     </main>
+    <nav className="tige-dock" aria-label="Raccourcis boutique">
+      <a href="#boutique"><Flower2 size={21} strokeWidth={1.6} />Bouquets</a>
+      <a href="#marche"><ShoppingBag size={21} strokeWidth={1.6} />Petit marché</a>
+      <button type="button" onClick={() => view('reminder')}><CalendarDays size={21} strokeWidth={1.6} />Rappels</button>
+    </nav>
     <footer className="tige-footer">
       <div className="tige-wrap">
         <div className="tige-footer-main">
@@ -377,6 +388,9 @@ export default function Shop() {
     </Modal>}
     {(panel === 'account' || panel === 'reminder' || panel === 'subscription') && <Modal key={panel} title={panel === 'account' ? 'Mon compte' : panel === 'reminder' ? 'Ajouter un rappel' : 'Le Club Tige'} close={() => view(null)}>
       {returnToCheckout && <p>Connectez-vous ou créez un compte pour continuer votre commande.</p>}
+      {panel === 'account' && accountReturn === 'associer' && <p>Ce compte n’a pas pu être associé. Si vous avez déjà un compte Tige, connectez-vous par mot de passe puis associez Google ou Apple dans votre compte.</p>}
+      {panel === 'account' && accountReturn === 'erreur' && <p>La connexion n’a pas abouti. Réessayez ou utilisez votre mot de passe Tige.</p>}
+      {panel === 'account' && accountReturn === 'annule' && <p>La connexion a été annulée.</p>}
       <ShopAccount mode={panel} plan={plan} setPlan={setPlan} reorder={reorder} onAuthenticated={returnToCheckout ? () => { setReturnToCheckout(false); setPanel('basket'); setOrdering(true) } : undefined} />
     </Modal>}
   </div>
