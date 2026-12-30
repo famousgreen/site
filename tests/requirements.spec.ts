@@ -62,12 +62,13 @@ test('booking honeypot is invisible and unreachable, and submit still succeeds w
   expect(await trap.evaluate((node) => node.closest('[aria-hidden="true"]') !== null)).toBe(true)
   await page.waitForTimeout(1_000)
   await dialog.locator('input[name="name"]').fill('Anna Test')
+  await dialog.getByRole('button', { name: 'Telegram', exact: true }).click()
   await dialog.locator('input[name="contact"]').fill('@anna_test')
-  await dialog.locator('input[name="date"]').fill('2027-06-01')
+  await dialog.locator('input[name="date"]').fill('01/06/2099')
   await dialog.locator('input[name="consent"]').check()
   await dialog.locator('button[type="submit"]').click()
   await expect(dialog.getByRole('button').last()).toBeVisible()
-  expect(sent).toMatchObject({ website: '', name: 'Anna Test' })
+  expect(sent).toMatchObject({ website: '', name: 'Anna Test', contact: '@anna_test', date: '2099-06-01' })
   expect(Number((sent as unknown as { elapsedMs: number }).elapsedMs)).toBeGreaterThanOrEqual(800)
 })
 
@@ -230,7 +231,8 @@ test('booking uses WhatsApp first and keeps contact hints', async ({ page }) => 
   const methods = dialog.locator('.method-options button')
   await expect(methods).toHaveText(['WhatsApp', 'Telegram', 'Email', 'Instagram'])
   await expect(methods.first()).toHaveAttribute('aria-pressed', 'true')
-  await expect(dialog.locator('input[name="contact"]')).toHaveAttribute('placeholder', '+33 6 00 00 00 00')
+  await expect(dialog.locator('.phone-input span')).toHaveText('+')
+  await expect(dialog.getByRole('textbox', { name: 'WhatsApp *' })).toHaveAccessibleDescription(/Country code/)
   await dialog.getByRole('button', { name: 'Telegram', exact: true }).click()
   await expect(dialog.locator('input[name="contact"]')).toHaveAttribute('placeholder', '@username')
   await expect(page.locator('footer a[href="mailto:hannachauvat@gmail.com"]')).toHaveCount(1)
@@ -247,6 +249,43 @@ test('shoot cards link to French service pages independently from booking', asyn
   await expect(page).toHaveURL(/\/portrait-individuel$/)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Séance photo de portrait individuel')
 })
+
+for (const width of [320, 390, 700, 1440]) {
+  test(`Shoot booking actions stay left and service links stay right at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto(url)
+    for (const language of ['English', 'Français', 'Українська', 'Русский']) {
+      await page.getByRole('button', { name: language, exact: true }).click()
+      const actions = await page.locator('.shoot-actions').evaluateAll((rows) => rows.map((row) => {
+        const cta = row.querySelector('button')!
+        const link = row.querySelector('a')!
+        const rowBox = row.getBoundingClientRect()
+        const ctaBox = cta.getBoundingClientRect()
+        const linkBox = link.getBoundingClientRect()
+        const luminance = (color: string) => {
+          const channels = color.match(/\d+/g)!.slice(0, 3).map(Number).map((value) => value / 255)
+          return channels.map((value) => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4)
+            .reduce((sum, value, index) => sum + value * [.2126, .7152, .0722][index], 0)
+        }
+        const surface = row.closest('.shoot-reportage') ?? row.closest('.portfolio')!
+        const surfaceLightness = luminance(getComputedStyle(surface).backgroundColor)
+        const linkLightness = luminance(getComputedStyle(link).color)
+        return {
+          left: ctaBox.left - rowBox.left, right: rowBox.right - linkBox.right,
+          overlap: ctaBox.right > linkBox.left && ctaBox.bottom > linkBox.top,
+          contrast: (surfaceLightness + .05) / (linkLightness + .05),
+        }
+      }))
+      expect(actions).toHaveLength(4)
+      for (const action of actions) {
+        expect(Math.abs(action.left)).toBeLessThan(1)
+        expect(Math.abs(action.right)).toBeLessThan(1)
+        expect(action.overlap).toBe(false)
+        expect(action.contrast).toBeGreaterThan(4.5)
+      }
+    }
+  })
+}
 
 test('French service pages keep French titles when the UI language is English', async ({ page }) => {
   await page.goto(`${url}/photographe-couple-paris`)

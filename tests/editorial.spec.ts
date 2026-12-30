@@ -16,9 +16,10 @@ test('desktop hero follows the editorial reference proportions', async ({ page }
 
   const typography = await title.evaluate((element) => {
     const style = getComputedStyle(element)
-    return { family: style.fontFamily, width: element.getBoundingClientRect().width }
+    return { family: style.fontFamily, weight: style.fontWeight, width: element.getBoundingClientRect().width }
   })
-  expect(typography.family).toContain('Cormorant Garamond')
+  expect(typography.family).toContain('Inter Variable')
+  expect(typography.weight).toBe('850')
   expect(typography.width).toBeLessThan(1440)
   const nameBounds = await title.locator('span').evaluateAll((spans) => spans.map((span) => span.getBoundingClientRect()))
   expect(nameBounds[0].left).toBeLessThanOrEqual(45)
@@ -28,19 +29,49 @@ test('desktop hero follows the editorial reference proportions', async ({ page }
   expect(photoWidths[1]).toBeGreaterThan(photoWidths[0])
   expect(photoWidths[0]).toBeGreaterThan(photoWidths[2])
   expect(photoWidths[3]).toBeGreaterThan(photoWidths[2])
-  expect(photoWidths[1] / photoWidths[2]).toBeGreaterThan(1.6)
+  expect(photoWidths[2] / photoWidths[1]).toBeCloseTo(0.6, 2)
 })
 
-for (const width of [320, 390, 768]) {
-  test(`hero hierarchy has no overflow at ${width}px`, async ({ page }) => {
+for (const width of [320, 390, 699, 700, 768, 900, 1440, 1920, 2560, 3840]) {
+  test(`hero wordmark and real image gaps fit at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 })
     await page.goto(url)
     await expect(page.locator('.hero .photo')).toHaveCount(4)
-    const dimensions = await page.evaluate(() => ({
-      documentWidth: document.documentElement.scrollWidth,
-      viewportWidth: document.documentElement.clientWidth,
-    }))
-    expect(dimensions.documentWidth).toBeLessThanOrEqual(dimensions.viewportWidth)
+    await page.evaluate(() => document.fonts.ready)
+    const dimensions = await page.locator('.hero').evaluate((hero) => {
+      const words = [...hero.querySelectorAll('h1 span')]
+      const title = words.map((span) => span.getBoundingClientRect())
+      const cta = hero.querySelector('.hero-intro button')!.getBoundingClientRect()
+      const photos = [...hero.querySelectorAll('.photo img')].map((photo) => photo.getBoundingClientRect())
+      const style = getComputedStyle(words[1])
+      const canvas = document.createElement('canvas').getContext('2d')!
+      canvas.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+      canvas.letterSpacing = style.letterSpacing
+      const ink = canvas.measureText(words[1].textContent!)
+      const inkRight = title[1].left + ink.actualBoundingBoxRight * title[1].width / ink.width
+      return {
+        viewport: document.documentElement.clientWidth, document: document.documentElement.scrollWidth,
+        title: title.map(({ left, right, top, width }) => ({ left, right, top, width })), inkGap: cta.right - inkRight,
+        gaps: photos.slice(1).map((photo, index) => photo.left - photos[index].right),
+        thirdWidthRatio: photos[2].width / photos[1].width,
+      }
+    })
+    expect(dimensions.document).toBeLessThanOrEqual(dimensions.viewport)
+    const [first, last] = dimensions.title
+    expect(Math.abs(dimensions.inkGap)).toBeLessThan(3)
+    expect(first.left).toBeGreaterThanOrEqual(0)
+    expect(last.left).toBeGreaterThanOrEqual(0)
+    if (width >= 700) {
+      expect(first.right).toBeLessThan(last.left)
+      expect(last.left - first.right).toBeLessThan(width * .07)
+      expect(dimensions.thirdWidthRatio).toBeCloseTo(0.6, 2)
+    } else {
+      expect(first.top).toBeLessThan(last.top)
+      expect(last.width).toBeGreaterThan(width * .75)
+      expect(dimensions.thirdWidthRatio).toBeCloseTo(53 / 54, 2)
+    }
+    expect(Math.min(...dimensions.gaps)).toBeGreaterThan(0)
+    expect(Math.max(...dimensions.gaps) - Math.min(...dimensions.gaps)).toBeLessThanOrEqual(.1)
   })
 }
 

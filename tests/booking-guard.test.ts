@@ -3,8 +3,9 @@ import { createServer } from 'node:http'
 import type { Server } from 'node:http'
 import { after, before, beforeEach, describe, test } from 'node:test'
 import { POST as booking } from '../api/booking.js'
-import { createBooking } from '../server/core.js'
+import { contactLink, createBooking } from '../server/core.js'
 import { checkRate, clientIp, guardStats, resetGuards } from '../server/guard.js'
+import { bookingToday, isCalendarDate } from '../src/booking.js'
 
 const MOCK_PORT = 4296
 const calls: string[] = []
@@ -57,6 +58,43 @@ beforeEach(() => {
   for (const name of ['BOOKING_RATE_LIMIT', 'BOOKING_RATE_LIMIT_UNKNOWN', 'BOOKING_RATE_WINDOW_MS', 'BOOKING_RATE_MAX_CLIENTS', 'BOOKING_DUPLICATE_TTL_MS', 'BOOKING_DUPLICATE_MAX', 'BOOKING_MIN_FILL_MS', 'TRUSTED_PROXY_HOPS']) {
     delete process.env[name]
   }
+})
+
+describe('booking field validation', () => {
+  test('accepts international WhatsApp numbers and preserves legacy formatting', async () => {
+    const cases = [
+      ['+33 6 12 34 56 78', '33612345678'],
+      ['0044 (7700) 900-123', '447700900123'],
+      ['1.202.555.0123', '12025550123'],
+      ['+8001234567', '8001234567'],
+      ['+1234567', '1234567'],
+      ['+123456789012345', '123456789012345'],
+    ]
+    for (const [contact, digits] of cases) {
+      assert.equal((await booking(request(payload({ contactMethod: 'whatsapp', contact })))).status, 201)
+      assert.equal(contactLink('whatsapp', contact), `https://wa.me/${digits}`)
+    }
+    assert.equal(sent(), cases.length)
+  })
+
+  test('rejects malformed WhatsApp contacts and impossible or past dates before delivery', async () => {
+    for (const contact of ['+', '+123456', '+1234567890123456', '+33+612345678', '+1 202 555 0123 ext 4', '0612345678', '+0033612345678']) {
+      assert.equal((await booking(request(payload({ contactMethod: 'whatsapp', contact })))).status, 400, contact)
+    }
+    for (const date of ['2099-02-29', '2099-04-31', '2099-00-15', '2099-12-00', '2099-13-01', '2000-01-01', '01/06/2099']) {
+      assert.equal((await booking(request(payload({ date })))).status, 400, date)
+    }
+    assert.equal(sent(), 0)
+  })
+
+  test('allows today in Paris and real leap dates', async () => {
+    assert.equal(bookingToday(new Date('2027-06-01T22:30:00Z')), '2027-06-02')
+    assert.equal(isCalendarDate('2400-02-29'), true)
+    assert.equal(isCalendarDate('2100-02-29'), false)
+    assert.equal((await booking(request(payload({ date: bookingToday() })))).status, 201)
+    assert.equal((await booking(request(payload({ date: '2096-02-29' })))).status, 201)
+    assert.equal(sent(), 2)
+  })
 })
 
 describe('booking rate limiting', () => {
