@@ -7,12 +7,15 @@ import { LANGS, bookingFields, dictionary, detectLanguage, saveLanguage } from '
 import type { Dict, Lang, ShootType } from './i18n'
 import { About, Cases, StoryViewer } from './stories'
 import type { StoryId } from './stories'
+import { PhotoGallery } from './PhotoGallery'
+import { useGallery } from './gallery'
 import { CONTACT_EMAIL, mailtoHref, isFrenchContentPath, serviceByPath, servicePathByShoot, siteContent, siteOrigin } from './site'
 import type { ServicePage as ServicePageData } from './site'
 import './App.css'
 
 const shootIds: ShootType[] = ['individual', 'couple', 'family', 'reportage']
 const canonicalOrigin = siteOrigin
+const siteHref = (path: string) => `${import.meta.env.BASE_URL}${path.slice(1)}`
 const blogUi: Record<Lang, { journal: string; heading: string; all: string; languageNote: string }> = {
   fr: { journal: 'Journal', heading: 'Notes sur la lumière, les lieux et les personnes.', all: 'Tous les articles', languageNote: 'Articles publiés en français.' },
   en: { journal: 'Journal', heading: 'Notes on light, places and people.', all: 'All articles', languageNote: 'Articles are published in French.' },
@@ -38,16 +41,17 @@ const shootPhotos: Record<ShootType, string[]> = {
 }
 
 const readStory = (): StoryId | null => {
-  const match = window.location.hash.match(/^#case\/([a-z]+)$/)
+  const match = window.location.hash.match(/^#case\/([a-z]+)(?:\/photo\/\d{3})?$/)
   return match && (storyIds as string[]).includes(match[1]) ? match[1] as StoryId : null
 }
 
 function Picture({ name, alt, className, loading = 'lazy' }: { name: string; alt: string; className?: string; loading?: 'lazy' | 'eager' }) {
+  const image = `${import.meta.env.BASE_URL}images/hanna/${name}`
   return (
     <picture className={className}>
-      <source srcSet={`/images/hanna/${name}.avif`} type="image/avif" />
-      <source srcSet={`/images/hanna/${name}.webp`} type="image/webp" />
-      <img src={`/images/hanna/${name}.jpg`} alt={alt} loading={loading} decoding="async" />
+      <source srcSet={`${image}.avif`} type="image/avif" />
+      <source srcSet={`${image}.webp`} type="image/webp" />
+      <img src={`${image}.jpg`} alt={alt} loading={loading} decoding="async" />
     </picture>
   )
 }
@@ -97,12 +101,12 @@ function Header({ t, lang, onLang, onBook }: { t: Dict; lang: Lang; onLang: (lan
   ]
   return (
     <>
-      <header className={`site-header${onBook ? ' has-booking' : ''}`}>
-        <a className="wordmark" href="/" aria-label="Hanna Chauvat">H. Chauvat</a>
+      <header className="site-header">
+        <a className="wordmark" href={siteHref('/')} aria-label="Hanna Chauvat">H. Chauvat</a>
         <nav className="desktop-nav" aria-label="Main">
-          {links.map((link) => <a href={link.href} key={link.href}>{link.label}</a>)}
+          {links.map((link) => <a href={siteHref(link.href)} key={link.href}>{link.label}</a>)}
+          {onBook && <button className="book-button" type="button" onClick={onBook}>{t.nav.book}</button>}
         </nav>
-        {onBook && <button className="book-button desktop-booking" type="button" onClick={onBook}>{t.nav.book}</button>}
         <div className="header-tools">
           <LanguageSwitch lang={lang} onChange={onLang} label={t.langLabel} />
           <button className="menu-toggle" type="button" aria-expanded={open} aria-controls="mobile-menu" aria-label={open ? t.menu.close : t.menu.open} onClick={() => setOpen(!open)}>
@@ -112,7 +116,7 @@ function Header({ t, lang, onLang, onBook }: { t: Dict; lang: Lang; onLang: (lan
       </header>
       {open && (
         <nav className="mobile-menu" id="mobile-menu" aria-label="Main">
-          {links.map((link) => <a href={link.href} key={link.href} onClick={() => setOpen(false)}>{link.label}</a>)}
+          {links.map((link) => <a href={siteHref(link.href)} key={link.href} onClick={() => setOpen(false)}>{link.label}</a>)}
           {onBook && <button type="button" onClick={() => { setOpen(false); onBook() }}>{t.nav.book}<ArrowRight aria-hidden="true" /></button>}
         </nav>
       )}
@@ -163,7 +167,7 @@ function ShootSection({ t, onBook }: { t: Dict; onBook: (shoot: ShootType) => vo
                 </div>
                 <div className="shoot-actions">
                   <button className="primary-cta" type="button" onClick={() => onBook(id)}>{shoot.cta}<ArrowUpRight aria-hidden="true" /></button>
-                  <a className="shoot-page-link" href={servicePathByShoot[id]}>{shoot.pageLink}</a>
+                  <a className="shoot-page-link" href={siteHref(servicePathByShoot[id])}>{shoot.pageLink}</a>
                 </div>
               </div>
             </article>
@@ -328,14 +332,18 @@ function Portfolio({ t, lang, onLang }: { t: Dict; lang: Lang; onLang: (lang: La
   useEffect(() => {
     const sync = () => setActiveStory(readStory())
     window.addEventListener('popstate', sync)
-    return () => window.removeEventListener('popstate', sync)
+    window.addEventListener('hashchange', sync)
+    return () => {
+      window.removeEventListener('popstate', sync)
+      window.removeEventListener('hashchange', sync)
+    }
   }, [])
   const openStory = (id: StoryId) => {
     window.history.pushState({ viewer: true }, '', `#case/${id}`)
     setActiveStory(id)
   }
   const navigateStory = (id: StoryId) => {
-    window.history.replaceState({ viewer: true }, '', `#case/${id}`)
+    window.history.replaceState(window.history.state, '', `#case/${id}`)
     setActiveStory(id)
   }
   const closeStory = () => {
@@ -390,6 +398,9 @@ function ShootPackages({ shootId }: { shootId: ShootType }) {
 
 function ServicePage({ page, t, lang, onLang }: { page: ServicePageData; t: Dict; lang: Lang; onLang: (lang: Lang) => void }) {
   const [booking, setBooking] = useState(() => window.location.hash === '#reserver')
+  const group = page.id === 'individual' || page.id === 'couple' || page.id === 'family' ? page.id : null
+  const album = useGallery(group, '#gallery', page.photo ? [page.photo] : [])
+  const coverLink = page.photo ? album.featuredLink(page.photo) : undefined
   return (
     <div className="portfolio subpage" lang="fr">
       <Header t={t} lang={lang} onLang={onLang} onBook={() => setBooking(true)} />
@@ -398,7 +409,10 @@ function ServicePage({ page, t, lang, onLang }: { page: ServicePageData; t: Dict
         <article className="service-page">
           <p className="label">Séance</p>
           <h1>{page.h1}</h1>
-          {page.photo && <figure className="service-photo"><Picture name={page.photo} alt={page.photoAlt} /><figcaption>{page.photoAlt}</figcaption></figure>}
+          {page.photo && <figure className="service-photo">
+            {coverLink ? <a {...coverLink}><Picture name={page.photo} alt={page.photoAlt} /></a> : <Picture name={page.photo} alt={page.photoAlt} />}
+            <figcaption>{page.photoAlt}</figcaption>
+          </figure>}
           <p className="article-intro">{page.intro}</p>
           <section>
             <h2>{page.sectionTitle}</h2>
@@ -408,9 +422,10 @@ function ServicePage({ page, t, lang, onLang }: { page: ServicePageData; t: Dict
             {page.quotePrep && <p>{page.quotePrep}</p>}
             <a className="primary-cta" href="#reserver" onClick={(event) => { event.preventDefault(); setBooking(true) }}>{page.cta}<ArrowUpRight aria-hidden="true" /></a>
           </section>
+          <PhotoGallery album={album} lang="fr" headingLevel="h2" />
           <nav className="service-links" aria-label="À lire">
-            <a href="/#work">Voir toutes les séances</a>
-            {page.links.map((link) => <a key={link.href} href={link.href}>{link.label}</a>)}
+            <a href={siteHref('/#work')}>Voir toutes les séances</a>
+            {page.links.map((link) => <a key={link.href} href={siteHref(link.href)}>{link.label}</a>)}
           </nav>
         </article>
       </main>
@@ -489,7 +504,9 @@ export default function PortfolioApp() {
   const [lang, setLang] = useState<Lang>(detectLanguage)
   const t = dictionary[lang]
   const onLang = (next: Lang) => { saveLanguage(next); setLang(next) }
-  const path = window.location.pathname.replace(/\/+$/, '') || '/'
+  const pathname = window.location.pathname
+  const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+  const path = (pathname === base || pathname.startsWith(`${base}/`) ? pathname.slice(base.length) : pathname).replace(/\/+$/, '') || '/'
   useEffect(() => {
     if (!isFrenchContentPath(path)) document.documentElement.lang = lang
   }, [lang, path])

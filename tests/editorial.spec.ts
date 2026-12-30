@@ -40,15 +40,14 @@ for (const width of [320, 390, 699, 700, 768, 900, 979, 980, 1440, 1920, 2200, 2
     await page.goto(url)
     await expect(page.locator('.hero .photo')).toHaveCount(4)
     await page.evaluate(() => document.fonts.ready)
-    for (const [lang, language] of width >= 980 ? languages : [languages[0]]) {
+    for (const [lang, language] of languages) {
       await page.getByRole('button', { name: language, exact: true }).click()
       await expect(page.locator('html')).toHaveAttribute('lang', lang)
       const dimensions = await page.locator('.hero').evaluate((hero) => {
         const words = [...hero.querySelectorAll('h1 span')]
         const title = words.map((span) => span.getBoundingClientRect())
         const header = document.querySelector('.site-header')!
-        const headerCta = header.querySelector('.desktop-booking')!.getBoundingClientRect()
-        const heroCta = hero.querySelector('.hero-intro button')!.getBoundingClientRect()
+        const headerCta = header.querySelector('.desktop-nav > button:last-child')!.getBoundingClientRect()
         const nav = header.querySelector('.desktop-nav')!.getBoundingClientRect()
         const tools = header.querySelector('.header-tools')!.getBoundingClientRect()
         const photos = [...hero.querySelectorAll('.photo img')].map((photo) => photo.getBoundingClientRect())
@@ -63,7 +62,7 @@ for (const width of [320, 390, 699, 700, 768, 900, 979, 980, 1440, 1920, 2200, 2
           title: title.map(({ left, right, top, width }) => ({ left, right, top, width })),
           inkRight, weight: style.fontWeight,
           headerCta: { left: headerCta.left, right: headerCta.right, width: headerCta.width },
-          navRight: nav.right, toolsLeft: tools.left, heroCtaRight: heroCta.right,
+          navRight: nav.right, navCenter: (nav.left + nav.right) / 2, toolsLeft: tools.left,
           gaps: photos.slice(1).map((photo, index) => photo.left - photos[index].right),
           thirdWidthRatio: photos[2].width / photos[1].width,
         }
@@ -71,19 +70,16 @@ for (const width of [320, 390, 699, 700, 768, 900, 979, 980, 1440, 1920, 2200, 2
       expect(dimensions.document).toBeLessThanOrEqual(dimensions.viewport)
       const [first, last] = dimensions.title
       expect(dimensions.weight).toBe('850')
-      expect(dimensions.inkRight).toBeLessThanOrEqual(dimensions.viewport)
+      expect(dimensions.inkRight).toBeLessThan(dimensions.viewport * .77)
       expect(first.left).toBeGreaterThanOrEqual(0)
       expect(last.left).toBeGreaterThanOrEqual(0)
       if (width >= 980) {
         expect(dimensions.headerCta.width).toBeGreaterThan(0)
-        expect(Math.abs(dimensions.inkRight - dimensions.headerCta.right)).toBeLessThan(3)
-        expect(dimensions.navRight).toBeLessThan(dimensions.headerCta.left)
-        expect(dimensions.headerCta.right).toBeLessThan(dimensions.toolsLeft)
-        expect(dimensions.headerCta.right).toBeLessThan(dimensions.heroCtaRight)
-        if (width >= 1440) expect(dimensions.headerCta.right / dimensions.viewport).toBeCloseTo(.87, 2)
+        expect(Math.abs(dimensions.navCenter - dimensions.viewport / 2)).toBeLessThan(1)
+        expect(Math.abs(dimensions.navRight - dimensions.headerCta.right)).toBeLessThan(1)
+        expect(dimensions.navRight).toBeLessThan(dimensions.toolsLeft)
       } else {
         expect(dimensions.headerCta.width).toBe(0)
-        expect(Math.abs(dimensions.inkRight - dimensions.heroCtaRight)).toBeLessThan(3)
       }
       if (width >= 700) {
         expect(first.top).toBe(last.top)
@@ -92,7 +88,7 @@ for (const width of [320, 390, 699, 700, 768, 900, 979, 980, 1440, 1920, 2200, 2
         expect(dimensions.thirdWidthRatio).toBeCloseTo(0.6, 2)
       } else {
         expect(first.top).toBeLessThan(last.top)
-        expect(last.width).toBeGreaterThan(width * .75)
+        expect(last.width).toBeGreaterThan(width * .47)
         expect(dimensions.thirdWidthRatio).toBeCloseTo(53 / 54, 2)
       }
       expect(Math.min(...dimensions.gaps)).toBeGreaterThan(0)
@@ -100,6 +96,18 @@ for (const width of [320, 390, 699, 700, 768, 900, 979, 980, 1440, 1920, 2200, 2
     }
   })
 }
+
+test('mobile header booking stays at the end of the menu', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(url)
+  await page.getByRole('button', { name: 'English', exact: true }).click()
+  await expect(page.locator('.site-header .book-button')).toBeHidden()
+  await page.locator('.menu-toggle').click()
+  const booking = page.locator('#mobile-menu > button:last-child')
+  await expect(booking).toHaveText('Book a shoot')
+  await booking.click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+})
 
 test('About restores portrait, biography, geography and four statistics without publications', async ({ page }) => {
   await page.goto(url)

@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { ArrowLeft, ArrowRight, ArrowUpRight, AtSign, X } from 'lucide-react'
 import type { Lang } from './i18n'
+import { PhotoGallery } from './PhotoGallery'
+import { useGallery } from './gallery'
 
 export type StoryId = 'portrait' | 'wedding' | 'couple' | 'family'
 
@@ -171,7 +173,8 @@ const content: Record<Lang, LocalizedContent> = {
 }
 
 function Picture({ name, alt, loading = 'lazy' }: { name: string; alt: string; loading?: 'lazy' | 'eager' }) {
-  return <picture><source srcSet={`/images/hanna/${name}.avif`} type="image/avif" /><source srcSet={`/images/hanna/${name}.webp`} type="image/webp" /><img src={`/images/hanna/${name}.jpg`} alt={alt} loading={loading} decoding="async" /></picture>
+  const image = `${import.meta.env.BASE_URL}images/hanna/${name}`
+  return <picture><source srcSet={`${image}.avif`} type="image/avif" /><source srcSet={`${image}.webp`} type="image/webp" /><img src={`${image}.jpg`} alt={alt} loading={loading} decoding="async" /></picture>
 }
 
 export function About({ lang, onBook }: { lang: Lang; onBook: () => void }) {
@@ -246,18 +249,21 @@ export function StoryViewer({ lang, activeId, onClose, onNavigate, onBook }: { l
   const item = copy.stories[activeId]
   const previous = storyMeta[(index + storyMeta.length - 1) % storyMeta.length]
   const next = storyMeta[(index + 1) % storyMeta.length]
+  const album = useGallery(activeId === 'portrait' ? 'individual' : activeId, `#case/${activeId}`, story.images)
 
   useEffect(() => {
     const focused = document.activeElement as HTMLElement | null
     document.body.classList.add('modal-open')
-    ref.current?.querySelector<HTMLElement>('.viewer-close')?.focus()
+    if (!ref.current?.querySelector('.gallery-preview')) ref.current?.querySelector<HTMLElement>('.viewer-close')?.focus()
     return () => { document.body.classList.remove('modal-open'); focused?.focus?.() }
   }, [])
 
-  useEffect(() => { ref.current?.scrollTo({ top: 0 }) }, [activeId])
+  useEffect(() => {
+    if (!ref.current?.querySelector('.gallery-preview')) ref.current?.scrollTo({ top: 0 })
+  }, [activeId])
 
   const trap = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Escape') { event.stopPropagation(); onClose(); return }
+    if (event.key === 'Escape') { event.stopPropagation(); if (album.active) album.close(); else onClose(); return }
     if (event.key !== 'Tab' || !ref.current) return
     const nodes = [...ref.current.querySelectorAll<HTMLElement>('button:not([disabled]), a[href]')]
     if (!nodes.length) return
@@ -276,7 +282,11 @@ export function StoryViewer({ lang, activeId, onClose, onNavigate, onBook }: { l
         <p className="viewer-meta"><span>{item.category}</span><span>{item.location}</span><span>{story.year}</span></p>
         <h2 className="viewer-title">{story.title}</h2>
         <div className={`collage collage-${index % 2 === 0 ? 'a' : 'b'}`} role="group" aria-label={story.title}>
-          {story.images.map((image, imageIndex) => <figure className={`c-${imageIndex + 1}`} key={image}><Picture name={image} alt={`${story.title}, ${imageIndex + 1}`} /></figure>)}
+          {story.images.map((image, imageIndex) => {
+            const link = album.featuredLink(image)
+            const picture = <Picture name={image} alt={`${story.title}, ${imageIndex + 1}`} />
+            return <figure className={`c-${imageIndex + 1}`} key={image}>{link ? <a {...link}>{picture}</a> : picture}</figure>
+          })}
         </div>
         <div className="viewer-info">
           <div><h3 className="label">{copy.cases.brief}</h3><p>{item.brief}</p></div>
@@ -289,6 +299,7 @@ export function StoryViewer({ lang, activeId, onClose, onNavigate, onBook }: { l
           </dl>
         </div>
         <button className="text-cta viewer-book" type="button" onClick={onBook}>{copy.viewer.book}<ArrowUpRight aria-hidden="true" /></button>
+        <PhotoGallery album={album} lang={lang} />
       </article>
       <nav className="viewer-nav" aria-label={copy.cases.label}>
         <button type="button" onClick={() => onNavigate(previous.id)} aria-label={`${copy.viewer.prev}: ${previous.title}`}><ArrowLeft aria-hidden="true" /><span><small>{copy.viewer.prev}</small>{previous.title}</span></button>
