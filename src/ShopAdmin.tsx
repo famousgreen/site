@@ -5,6 +5,8 @@ import {
   Eye, EyeOff, Flower2, Leaf, LockKeyhole, LogOut, Package, RefreshCw, Search,
   ShoppingBag, UsersRound, Volume2, VolumeX, Plus, Trash2,
 } from 'lucide-react'
+import { isShopDeliveryWindow, shopDeliveryWindows } from './shop-catalog'
+import type { ShopDeliveryWindow } from './shop-catalog'
 import './shop-admin.css'
 
 const ORDER_STATUSES = {
@@ -43,7 +45,10 @@ type AdminOrder = {
   total: number
   createdAt: string
   items: { productId: string; name: string; quantity: number; unitPrice: number }[]
-  delivery: { recipient?: string; address?: string; postalCode?: string; city?: string; date?: string; note?: string }
+  delivery: {
+    recipient?: string; address?: string; postalCode?: string; city?: string; date?: string; note?: string
+    deliveryWindow?: ShopDeliveryWindow; surprise?: true
+  }
   history?: { status: OrderStatus; at: string }[]
 }
 type AdminCustomer = { id: string; name: string; email: string; status: CustomerStatus; loyaltyPoints: number }
@@ -320,6 +325,8 @@ function OrderDetail({ order, customer }: { order: AdminOrder; customer?: AdminC
       <p className="sa-prose">{order.delivery.address || 'Adresse non renseignée'}</p>
       {(order.delivery.postalCode || order.delivery.city) && <p>{[order.delivery.postalCode, order.delivery.city].filter(Boolean).join(' ')}</p>}
       {order.delivery.date && <p>{formatDate(order.delivery.date)}</p>}
+      {isShopDeliveryWindow(order.delivery.deliveryWindow) && <p><strong>Créneau souhaité :</strong> {shopDeliveryWindows[order.delivery.deliveryWindow]} (à confirmer par l’atelier)</p>}
+      {order.delivery.surprise === true && <p><strong>Consigne surprise :</strong> ne pas joindre de prix au bouquet.</p>}
       {order.delivery.note && <p className="sa-prose">{order.delivery.note}</p>}
     </div>
     <div><h3>Client</h3>

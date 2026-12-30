@@ -1,0 +1,167 @@
+.tige-account {
+  display: grid;
+  gap: 20px;
+  color: var(--ink);
+}
+
+.tige-account-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 20px;
+  background: var(--green);
+}
+
+.tige-account-profile {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.tige-account-profile > div { min-width: 0; overflow-wrap: anywhere; }
+.tige-account-eyebrow { color: var(--accent); font-size: 10px; font-weight: 720; letter-spacing: .085em; text-transform: uppercase; }
+.tige-account-greeting { font-size: 18px; font-weight: 730; line-height: 1.2; }
+.tige-account-email { color: var(--soft, var(--ink)); font-size: 12px; }
+
+.tige-account-points {
+  flex: none;
+  border: 1px solid color-mix(in srgb, var(--ink) 12%, white);
+  border-radius: 100px;
+  background: white;
+  padding: 5px 10px;
+  white-space: nowrap;
+  font-size: 11px;
+}
+
+.tige-account-points strong { color: var(--accent); font-size: 15px; }
+.tige-account-section { display: grid; min-width: 0; gap: 9px; }
+.tige-account-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 2px; }
+.tige-account-heading h3 { font: 690 clamp(22px, 5vw, 29px)/1.1 var(--display, var(--sans)); letter-spacing: -.025em; }
+
+.tige-account-icon,
+.tige-account-round {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: 38px;
+  block-size: 38px;
+}
+
+.tige-account-icon { border-radius: 12px; background: var(--lilac); color: var(--accent); }
+.tige-account-round { padding: 0; border: 1px solid var(--line); border-radius: 50%; background: white; color: var(--ink); }
+.tige-account-round:hover { background: var(--green); }
+
+.tige-account-calendar,
+.tige-account-order,
+.tige-account-reminders > li,
+.tige-account-empty {
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 17px;
+}
+
+.tige-account-calendar { padding: 10px; box-shadow: 0 3px 14px color-mix(in srgb, var(--ink) 4%, transparent); }
+.tige-account-calendar-head { display: flex; align-items: center; justify-content: space-between; gap: 5px; text-align: center; }
+.tige-account-calendar-head p { font-size: 15px; font-weight: 720; }
+.tige-account-calendar-head p::first-letter { text-transform: uppercase; }
+.tige-account-calendar-head small { display: block; color: var(--soft, var(--ink)); font-size: 11px; font-weight: 500; }
+.tige-account-month { width: 100%; margin-top: 6px; border-collapse: separate; border-spacing: 0 3px; table-layout: fixed; }
+.tige-account-month th { padding: 3px 0 0; color: var(--soft, var(--ink)); font-size: 10px; font-weight: 650; }
+.tige-account-month td { padding: 0; text-align: center; }
+
+.tige-account-day {
+  display: inline-grid;
+  place-items: center;
+  width: min(100% - 2px, 38px);
+  min-height: 33px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tige-account-day[aria-current="date"] { border-color: var(--accent); font-weight: 730; }
+.tige-account-day[data-tone="next"], .tige-account-icon[data-tone="next"] { background: var(--red); color: white; }
+.tige-account-day[data-tone="future"], .tige-account-icon[data-tone="future"] { background: var(--green); }
+.tige-account-day[data-tone="past"] { background: var(--lilac); }
+button.tige-account-day { font-weight: 730; }
+.tige-account-day[aria-pressed="true"], button.tige-account-day:hover { box-shadow: inset 0 0 0 2px currentColor; }
+.tige-account-day:focus-visible { outline-offset: 0; }
+.tige-account-calendar .tige-account-today { display: flex; width: fit-content; margin-inline: auto; }
+
+.tige-account-reminders,
+.tige-account-orders,
+.tige-account-timeline { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.tige-account-reminders > li { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 8px; }
+.tige-account-reminder-copy { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.tige-account-reminder-copy :is(time, small) { display: block; color: var(--soft, var(--ink)); font-size: 11px; }
+.tige-account-reminder-actions { display: flex; flex: none; align-items: center; gap: 6px; }
+.tige-account-reminder-copy .tige-account-chip { margin-block: 3px; }
+.tige-account-agenda-label { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 3px 10px; font-size: 12px; }
+.tige-account-agenda-label ::first-letter { text-transform: uppercase; }
+
+.tige-account-next {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px;
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  background: var(--green);
+  color: var(--ink);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.tige-account-next:hover { background: color-mix(in srgb, var(--green) 80%, white); }
+.tige-account-next :is(strong, small, time) { display: block; }
+.tige-account-next :is(small, time) { font-size: 11px; }
+.tige-account-next .tige-account-icon { color: var(--accent); background: white; }
+.tige-account-empty { display: flex; align-items: center; gap: 9px; padding: 10px; color: var(--soft, var(--ink)); font-size: 12px; }
+.tige-account-empty svg { flex: none; }
+
+.tige-account-orders { gap: 10px; }
+.tige-account-order { min-width: 0; padding: 10px; overflow-wrap: anywhere; }
+.tige-account-order-head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 5px 9px; }
+.tige-account-order-head p:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+.tige-account-order-head p:first-child strong { font-size: 16px; }
+.tige-account-order-head .tige-account-chip { grid-column: 2; justify-self: start; }
+.tige-account-order-head time, .tige-account-order-items, .tige-account-order-meta { color: var(--soft, var(--ink)); font-size: 12px; }
+.tige-account-order-meta { margin-block: 7px; }
+
+.tige-account-chip {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 100px;
+  background: var(--green);
+  color: var(--ink);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.tige-account-chip[data-tone="cancelled"] { background: color-mix(in srgb, var(--red) 12%, white); }
+.tige-account-tracking { margin-top: 9px; padding: 9px; border-radius: 12px; background: var(--paper); }
+.tige-account-tracking h4 { margin: 0 0 5px; font-size: 11px; font-weight: 730; }
+.tige-account-timeline { gap: 0; }
+.tige-account-timeline li { position: relative; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 7px; min-height: 25px; padding: 3px 0 3px 17px; font-size: 12px; }
+.tige-account-timeline li::before { position: absolute; z-index: 1; top: 8px; left: 1px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); content: ""; }
+.tige-account-timeline li:not(:last-child)::after { position: absolute; top: 11px; bottom: -11px; left: 4px; width: 2px; background: color-mix(in srgb, var(--accent) 45%, white); content: ""; }
+.tige-account-timeline li[data-cancelled]::before { background: var(--red); }
+.tige-account-timeline li[aria-current="step"] > span { font-weight: 730; }
+.tige-account-timeline time { color: var(--soft, var(--ink)); font-size: 11px; }
+.tige-account-order .tige-account-pay { margin-top: 9px; }
+.tige-account-logout { justify-self: start; }
+
+@media (min-width: 460px) {
+  .tige-account-order-head { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
+  .tige-account-order-head .tige-account-chip { grid-column: auto; }
+}

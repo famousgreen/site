@@ -292,6 +292,7 @@ export const createShopHandler = (options: ShopHandlerOptions = {}) => {
     const delivery = deliveryFields(input.delivery ?? {
       recipient: input.recipient ?? input.name, address: input.address, postalCode: input.postalCode ?? input.postcode,
       city: input.city, date: input.date, note: input.note, email: input.email,
+      deliveryWindow: input.deliveryWindow, surprise: input.surprise,
     })
     const headerKey = header(req, 'idempotency-key')
     const suppliedKey = input.idempotencyKey ?? input.requestId

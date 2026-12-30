@@ -28,3 +28,12 @@ export const shopPlans = [
 ] as const
 
 export const shopDelivery = 700
+
+export const shopDeliveryWindows = {
+  morning: 'Matin',
+  afternoon: 'Après-midi',
+} as const
+export type ShopDeliveryWindow = keyof typeof shopDeliveryWindows
+
+export const isShopDeliveryWindow = (value: unknown): value is ShopDeliveryWindow =>
+  typeof value === 'string' && Object.hasOwn(shopDeliveryWindows, value)

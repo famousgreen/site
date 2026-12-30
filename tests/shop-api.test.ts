@@ -150,6 +150,7 @@ test('prices server-side, rejects invalid Paris delivery and overselling, and ap
   assert.deepEqual(placed.body.order.delivery, { ...delivery, city: 'Paris', date: '' })
   const id = placed.body.order.id
   assert.equal((await request('/orders', { data: input, cookie: a.cookie })).body.order.id, id)
+  assert.equal((await request('/orders', { data: { ...input, delivery: { ...delivery, surprise: false } }, cookie: a.cookie })).body.order.id, id)
   assert.equal((await request('/orders', { data: { ...input, mode: 'demo' }, cookie: a.cookie })).status, 409)
   assert.equal((await request('/orders', { data: { ...input, idempotencyKey: 'order-key-two' }, cookie: b.cookie })).status, 409)
   assert.equal((await request(`/orders/${id}`, { cookie: b.cookie })).status, 404)
@@ -170,6 +171,69 @@ test('prices server-side, rejects invalid Paris delivery and overselling, and ap
   assert.equal((await request(`/admin/customers/${a.body.customer.id}`, { method: 'PATCH', data: { status: 'blocked' }, cookie: admin.cookie })).status, 200)
   assert.equal((await request('/session', { cookie: a.cookie })).body.customer, null)
   assert.equal((await request('/login', { data: registration('client@example.test') })).status, 401)
+})
+
+test('validates, saves and exposes only canonical delivery preferences at no extra cost', async (t) => {
+  const path = await storePath(t)
+  let now = Date.parse('2026-02-02T22:00:00Z')
+  const config = { storePath: path, adminCredential, checkoutModes: ['demo', 'manual'] as const, now: () => now }
+  const request = await start(t, config)
+  const { cookie } = await request('/register', { data: registration() })
+  const admin = await request('/admin/login', { data: { credential: adminCredential } })
+  const date = '2026-02-02'
+  const preferred = { ...delivery, date, deliveryWindow: 'afternoon', surprise: true }
+  const input = {
+    items: [{ productId: 'rose-poudre', quantity: 1 }], mode: 'manual',
+    idempotencyKey: 'manual-preferences', delivery: preferred,
+  }
+  for (const [invalid, error] of [
+    [{ deliveryWindow: '14–15' }, 'Invalid delivery window'],
+    [{ deliveryWindow: 'Matin' }, 'Invalid delivery window'],
+    [{ deliveryWindow: '__proto__' }, 'Invalid delivery window'],
+    [{ deliveryWindow: null }, 'Invalid delivery window'],
+    [{ date: '' }, 'Invalid delivery date'],
+    [{ date: '2026-01-31' }, 'Invalid delivery date'],
+    [{ surprise: 'true' }, 'Invalid surprise preference'],
+    [{ surprise: 1 }, 'Invalid surprise preference'],
+  ] as const) {
+    const invalidOrder = await request('/orders', { cookie, data: { ...input, delivery: { ...preferred, ...invalid } } })
+    assert.equal(invalidOrder.status, 400)
+    assert.equal(invalidOrder.body.error, error)
+  }
+  assert.deepEqual((await request('/orders', { cookie })).body.orders, [])
+
+  const placed = await request('/orders', { cookie, data: input })
+  assert.equal(placed.status, 201)
+  assert.equal(placed.body.order.total, 5500)
+  assert.equal(placed.body.order.paymentStatus, 'manual')
+  assert.equal(placed.body.checkoutUrl, null)
+  assert.deepEqual(placed.body.order.delivery, { ...preferred, city: 'Paris' })
+  const id = placed.body.order.id
+  for (const change of [{ deliveryWindow: 'morning' }, { surprise: false }]) {
+    assert.equal((await request('/orders', { cookie, data: { ...input, delivery: { ...preferred, ...change } } })).status, 409)
+  }
+
+  // The documented flat input overload works as well; false is stored as no instruction.
+  const demo = await request('/checkout', { cookie, data: {
+    items: input.items, mode: 'demo', idempotencyKey: 'demo-preferences',
+    ...delivery, date, deliveryWindow: 'morning', surprise: false,
+  } })
+  assert.equal(demo.status, 201)
+  assert.equal(demo.body.order.paymentStatus, 'demo')
+  assert.deepEqual(demo.body.order.delivery, { ...delivery, city: 'Paris', date, deliveryWindow: 'morning' })
+
+  now = Date.parse('2026-02-02T23:10:00Z')
+  const restarted = await start(t, config)
+  const retry = await restarted('/orders', { cookie, data: input })
+  assert.equal(retry.status, 200)
+  assert.equal(retry.body.order.id, id)
+  assert.equal((await restarted('/admin/orders', { cookie })).status, 401)
+  const inbox = await restarted('/admin/orders', { cookie: admin.cookie })
+  assert.equal(inbox.status, 200)
+  const { orders } = inbox.body
+  assert.equal(orders.length, 2)
+  assert.deepEqual(orders.find((order) => order.id === id)?.delivery, placed.body.order.delivery)
+  assert.deepEqual((await restarted(`/orders/${id}`, { cookie })).body.order.delivery, placed.body.order.delivery)
 })
 
 test('persists reminder choices, subscription intent, and catalog edits without exposing private data', async (t) => {
@@ -223,7 +287,8 @@ test('Stripe uses one hosted checkout and fulfills only a signed, matching payme
     stripe: { secretKey: 'test-fixture-only-unused-by-network', webhookSecret }, fetch: mock,
   })
   const auth = await request('/register', { data: registration() })
-  const input = { items: [{ productId: 'rose-poudre', quantity: 1 }], mode: 'stripe', delivery }
+  const input = { items: [{ productId: 'rose-poudre', quantity: 1 }], mode: 'stripe',
+    delivery: { ...delivery, date: '2099-12-01', deliveryWindow: 'morning', surprise: true } }
   const action = { data: input, headers: { 'idempotency-key': 'same-stripe-key' }, cookie: auth.cookie }
   const [first, second] = await Promise.all([request('/orders', action), request('/orders', action)])
   assert.deepEqual([first.status, second.status].sort(), [200, 201])
@@ -256,6 +321,7 @@ test('Stripe uses one hosted checkout and fulfills only a signed, matching payme
   const paid = (await request(`/orders/${orderId}`, { cookie: auth.cookie })).body
   assert.equal(paid.checkoutUrl, null)
   assert.equal(paid.order.paymentStatus, 'paid')
+  assert.deepEqual(paid.order.delivery, { ...input.delivery, city: 'Paris' })
   assert.deepEqual(paid.order.history.map((entry: { status: string }) => entry.status), ['pending', 'confirmed'])
   const available = async () => {
     const product = (await request('/catalog')).body.products.find((item) => item.id === 'rose-poudre')

@@ -1,15 +1,40 @@
-import { ArrowDownToLine, ArrowRight, CalendarDays, Check, Flower2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { ArrowDownToLine, ArrowRight, CalendarDays, Check, ChevronLeft, ChevronRight, LogOut, Plus, ShoppingBag, Sparkles } from 'lucide-react'
+import { useEffect, useId, useState } from 'react'
 import type { FormEvent } from 'react'
-import { shopPlans } from './shop-catalog'
+import { isShopDeliveryWindow, shopDeliveryWindows, shopPlans } from './shop-catalog'
 import { euro, orderLabel, shopApi, ShopRequestError, todayInParis } from './shop-client'
-import type { Lines, ShopAccountData, ShopOrder, ShopProvider, ShopReminder } from './shop-client'
+import type { Lines, ShopAccountData, ShopOrder, ShopProvider, ShopReminder, ShopUser } from './shop-client'
+import './shop-account.css'
 
 type Plan = (typeof shopPlans)[number]['id']
-type Options = { mode: 'account' | 'reminder' | 'subscription'; plan: Plan; setPlan: (id: Plan) => void; reorder: (lines: Lines) => void; onAuthenticated?: () => void }
+type Options = {
+  mode: 'account' | 'reminder' | 'subscription'
+  plan: Plan
+  setPlan: (id: Plan) => void
+  reorder: (lines: Lines) => void
+  onAuthenticated?: () => void
+  onSignOut?: () => void
+  section?: 'overview' | 'orders' | 'calendar'
+  onReminderChange?: () => void
+  onOpenReminder?: () => void
+}
 
-const localDate = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'medium' })
+const paris = 'Europe/Paris'
+const dayAtNoon = (date: string) => new Date(`${date}T12:00:00Z`)
+const localDate = (date: string) => dayAtNoon(date).toLocaleDateString('fr-FR', { timeZone: paris, dateStyle: 'long' })
+const longDay = new Intl.DateTimeFormat('fr-FR', { timeZone: paris, dateStyle: 'full' })
+const monthFormat = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', month: 'long', year: 'numeric' })
+const orderDate = new Intl.DateTimeFormat('fr-FR', { timeZone: paris, dateStyle: 'medium' })
+const orderDateTime = new Intl.DateTimeFormat('fr-FR', { timeZone: paris, dateStyle: 'medium', timeStyle: 'short' })
+const weekdays = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche']
+const noReminders: ShopReminder[] = []
 const escapeCalendar = (value: string) => value.replaceAll('\\', '\\\\').replace(/\r\n|\r|\n/g, '\\n').replaceAll(';', '\\;').replaceAll(',', '\\,')
+
+function recordedTime(value: unknown) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T.+(?:Z|[+-]\d{2}:\d{2})$/.test(value)) return
+  const timestamp = new Date(value)
+  return Number.isNaN(timestamp.getTime()) ? undefined : timestamp
+}
 
 function foldCalendar(line: string) {
   const encoder = new TextEncoder()
@@ -40,15 +65,7 @@ function saveCalendar(title: string, date: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-async function loadAccount(mode: Options['mode']): Promise<ShopAccountData> {
-  const session = await shopApi<ShopAccountData>('/session')
-  if (!session.customer || mode === 'subscription') return session
-  const [history, saved] = await Promise.all([
-    mode === 'account' ? shopApi<{ orders: ShopOrder[] }>('/orders') : Promise.resolve({ orders: [] }),
-    shopApi<{ reminders: ShopReminder[] }>('/reminders'),
-  ])
-  return { ...session, orders: history.orders, reminders: saved.reminders }
-}
+const loadAccount = (mode: Options['mode']) => shopApi<ShopAccountData>(mode === 'account' ? '/account' : '/session')
 
 const providerName: Record<ShopProvider, string> = { google: 'Google', apple: 'Apple' }
 const providerOrigin: Record<ShopProvider, string> = { google: 'https://accounts.google.com', apple: 'https://appleid.apple.com' }
@@ -57,17 +74,194 @@ const deliveryLabel: Record<NonNullable<ShopReminder['emailStatus']>, string> = 
   waiting: 'E-mail en attente de confirmation de votre adresse', unavailable: 'Envoi d’e-mails indisponible', off: '',
 }
 
-export function ShopAccount({ mode, plan, setPlan, reorder, onAuthenticated }: Options) {
+const paymentLabel: Record<string, string> = {
+  pending: 'Paiement en attente', paid: 'Paiement reçu', expired: 'Session de paiement expirée',
+  failed: 'Paiement non abouti', demo: 'Démonstration · sans paiement ni livraison',
+  manual: 'Sans paiement en ligne',
+}
+
+const statusLabel = (status: string) => Object.hasOwn(orderLabel, status) ? orderLabel[status] : 'Statut non reconnu'
+
+function AccountSummary({ customer }: { customer: ShopUser }) {
+  const points = customer.loyaltyPoints ?? 0
+  return <section className="tige-account-summary" aria-label="Profil et fidélité">
+    <div className="tige-account-profile">
+      <span className="tige-account-icon" aria-hidden="true"><Sparkles size={21} strokeWidth={1.6} /></span>
+      <div>
+        <p className="tige-account-eyebrow">Club Tige</p>
+        <p className="tige-account-greeting">{customer.name ? `Bonjour ${customer.name}` : 'Bienvenue chez Tige'}</p>
+        <p className="tige-account-email">{customer.email}</p>
+      </div>
+    </div>
+    <p className="tige-account-points"><strong>{points.toLocaleString('fr-FR')}</strong> {points === 1 ? 'point fidélité' : 'points fidélité'}</p>
+  </section>
+}
+
+function ReminderCalendar({ reminders, loggedIn, removing, onRemove, onOpenReminder }: {
+  reminders: ShopReminder[]
+  loggedIn: boolean
+  removing?: string
+  onRemove: (id: string) => void
+  onOpenReminder?: () => void
+}) {
+  const today = todayInParis()
+  const currentMonth = today.slice(0, 7)
+  const [month, setMonth] = useState(currentMonth)
+  const [selected, setSelected] = useState<string>()
+  const titleId = useId()
+  const monthId = useId()
+  const countId = useId()
+  const firstDay = dayAtNoon(`${month}-01`)
+  const weeks: (string | null)[][] = []
+  const leading = (firstDay.getUTCDay() + 6) % 7
+  const nextMonth = new Date(firstDay)
+  nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1, 0)
+  const days = nextMonth.getUTCDate()
+  for (let row = 0; row < Math.ceil((leading + days) / 7); row++) {
+    weeks.push(Array.from({ length: 7 }, (_, column) => {
+      const day = row * 7 + column - leading + 1
+      return day >= 1 && day <= days ? `${month}-${String(day).padStart(2, '0')}` : null
+    }))
+  }
+  const sorted = [...reminders].sort((a, b) => a.date.localeCompare(b.date))
+  const monthReminders = sorted.filter((item) => item.date.startsWith(`${month}-`))
+  const closest = sorted.find((item) => item.date >= today)
+  const byDay = new Map<string, number>()
+  for (const reminder of monthReminders) byDay.set(reminder.date, (byDay.get(reminder.date) ?? 0) + 1)
+  const showingDay = selected && byDay.has(selected) ? selected : undefined
+  const visibleReminders = showingDay ? monthReminders.filter((item) => item.date === showingDay) : monthReminders
+  const upcoming = closest && closest.date.slice(0, 7) !== month ? closest : undefined
+  const daysUntil = upcoming ? Math.round((dayAtNoon(upcoming.date).getTime() - dayAtNoon(today).getTime()) / 86_400_000) : 0
+
+  const moveMonth = (amount: number) => {
+    const date = new Date(firstDay)
+    date.setUTCMonth(date.getUTCMonth() + amount)
+    setMonth(date.toISOString().slice(0, 7))
+    setSelected(undefined)
+  }
+
+  return <section className="tige-account-section" aria-labelledby={titleId}>
+    <div className="tige-account-heading">
+      <div><p className="tige-account-eyebrow">À ne pas oublier</p><h3 id={titleId}>Mes dates importantes</h3></div>
+      {onOpenReminder && <button className="tige-account-round" type="button" aria-label="Ajouter un rappel" onClick={onOpenReminder}><Plus size={19} aria-hidden="true" /></button>}
+    </div>
+    <div className="tige-account-calendar">
+      <div className="tige-account-calendar-head">
+        <button className="tige-account-round" type="button" aria-label="Mois précédent" onClick={() => moveMonth(-1)}><ChevronLeft size={17} aria-hidden="true" /></button>
+        <div>
+          <p id={monthId} aria-live="polite">{monthFormat.format(firstDay)}</p>
+          <small id={countId}>{monthReminders.length} {monthReminders.length === 1 ? 'rappel' : 'rappels'}</small>
+        </div>
+        <button className="tige-account-round" type="button" aria-label="Mois suivant" onClick={() => moveMonth(1)}><ChevronRight size={17} aria-hidden="true" /></button>
+      </div>
+      <table className="tige-account-month" aria-labelledby={monthId} aria-describedby={countId}>
+        <thead><tr>{weekdays.map((day) => <th key={day} scope="col" aria-label={day}>{day.slice(0, 2)}</th>)}</tr></thead>
+        <tbody>{weeks.map((week, index) => <tr key={index}>{week.map((date, column) => {
+          if (!date) return <td key={column} />
+          const number = Number(date.slice(-2))
+          const count = byDay.get(date)
+          const tone = closest?.date === date ? 'next' : date >= today ? 'future' : 'past'
+          return <td key={column}>
+            {count ? <button className="tige-account-day" type="button" data-tone={tone} aria-current={date === today ? 'date' : undefined}
+              aria-pressed={showingDay === date} aria-label={`${longDay.format(dayAtNoon(date))} · ${count} ${count === 1 ? 'rappel' : 'rappels'}${tone === 'next' ? ' · prochain rappel' : ''}`}
+              onClick={() => setSelected(showingDay === date ? undefined : date)}>{number}</button>
+              : <time className="tige-account-day" dateTime={date} aria-current={date === today ? 'date' : undefined}>{number}</time>}
+          </td>
+        })}</tr>)}</tbody>
+      </table>
+      {month !== currentMonth && <button className="tige-text-button tige-account-today" type="button" onClick={() => { setMonth(currentMonth); setSelected(undefined) }}>Revenir à aujourd’hui</button>}
+    </div>
+    {!loggedIn ? <p className="tige-account-empty"><CalendarDays size={18} aria-hidden="true" /> Connectez-vous pour retrouver les rappels enregistrés sur votre compte.</p> : <>
+      {upcoming && <button className="tige-account-next" type="button" onClick={() => { setMonth(upcoming.date.slice(0, 7)); setSelected(upcoming.date) }}>
+        <span className="tige-account-icon" aria-hidden="true"><CalendarDays size={17} /></span>
+        <span><small>Prochain rappel · {daysUntil === 0 ? 'Aujourd’hui' : daysUntil === 1 ? 'Demain' : `Dans ${daysUntil} jours`}</small><strong>{upcoming.label}</strong><time dateTime={upcoming.date}>{localDate(upcoming.date)}</time></span>
+        <ArrowRight size={16} aria-hidden="true" />
+      </button>}
+      {showingDay && <p className="tige-account-agenda-label"><time dateTime={showingDay}>{longDay.format(dayAtNoon(showingDay))}</time>
+        <button className="tige-text-button" type="button" onClick={() => setSelected(undefined)}>Voir tout le mois</button></p>}
+      {visibleReminders.length ? <ul className="tige-account-reminders">
+        {visibleReminders.map((item) => <li key={item.id}>
+          <span className="tige-account-icon" data-tone={closest?.date === item.date ? 'next' : item.date >= today ? 'future' : 'past'} aria-hidden="true"><CalendarDays size={17} /></span>
+          <div className="tige-account-reminder-copy">
+            <strong>{item.label}</strong>
+            <time dateTime={item.date}>{localDate(item.date)}</time>
+            {closest?.date === item.date && <span className="tige-account-chip">À suivre</span>}
+            {item.emailStatus && deliveryLabel[item.emailStatus] && <small>{deliveryLabel[item.emailStatus]}</small>}
+          </div>
+          <div className="tige-account-reminder-actions">
+            <button type="button" className="tige-account-round" aria-label={`Télécharger le rappel ${item.label}`} onClick={() => saveCalendar(item.label, item.date)}><ArrowDownToLine size={16} aria-hidden="true" /></button>
+            <button type="button" className="tige-text-button" aria-label={`Retirer le rappel ${item.label}`} disabled={Boolean(removing)} onClick={() => onRemove(item.id)}>{removing === item.id ? 'Retrait…' : 'Retirer'}</button>
+          </div>
+        </li>)}
+      </ul> : <p className="tige-account-empty"><CalendarDays size={18} aria-hidden="true" /> {reminders.length ? 'Aucun rappel ce mois-ci.' : 'Vous n’avez pas encore enregistré de rappel.'}</p>}
+    </>}
+  </section>
+}
+
+function AccountOrders({ orders, paying, onPay, reorder, overview }: {
+  orders: ShopOrder[]
+  paying?: string
+  onPay: (id: string) => void
+  reorder: Options['reorder']
+  overview: boolean
+}) {
+  const titleId = useId()
+  return <section className="tige-account-section" aria-labelledby={titleId}>
+    <div className="tige-account-heading"><div><p className="tige-account-eyebrow">De l’atelier à la porte</p><h3 id={titleId}>{overview ? 'Mes commandes' : 'Historique et suivi'}</h3></div></div>
+    {orders.length ? <ul className="tige-account-orders">{orders.map((order) => {
+      const history = order.history ?? []
+      const created = recordedTime(order.createdAt)
+      const pendingPayment = order.paymentStatus === 'pending'
+      const payment = order.paymentStatus && Object.hasOwn(paymentLabel, order.paymentStatus) ? paymentLabel[order.paymentStatus] : undefined
+      const requestedWindow = isShopDeliveryWindow(order.delivery?.deliveryWindow) ? shopDeliveryWindows[order.delivery.deliveryWindow] : undefined
+      return <li key={order.id} className="tige-account-order">
+        <div className="tige-account-order-head">
+          <span className="tige-account-icon" aria-hidden="true"><ShoppingBag size={18} /></span>
+          <div><p><strong>{euro(order.total)}</strong>{created && <time dateTime={order.createdAt}>{orderDate.format(created)}</time>}</p>
+            <p className="tige-account-order-items">{order.items.map((line) => `${line.quantity} × ${line.name}`).join(', ')}</p>
+          </div>
+          <span className="tige-account-chip" data-tone={order.status === 'cancelled' ? 'cancelled' : 'active'}>{statusLabel(order.status)}</span>
+        </div>
+        {(payment || (order.mode !== 'demo' && order.delivery?.date)) && <div className="tige-account-order-meta">
+          {payment && <p>{payment}</p>}
+          {order.mode !== 'demo' && order.delivery?.date && <p>Date de livraison demandée : <time dateTime={order.delivery.date}>{localDate(order.delivery.date)}</time></p>}
+          {order.mode !== 'demo' && requestedWindow && <p>Créneau souhaité : {requestedWindow} (à confirmer)</p>}
+        </div>}
+        <div className="tige-account-tracking">
+          <h4>Suivi de la commande</h4>
+          {history.length ? <ol className="tige-account-timeline" aria-label="Historique des statuts">
+            {history.map(({ status, at }, index) => {
+              const time = recordedTime(at)
+              return <li key={`${status}-${at}-${index}`} data-cancelled={status === 'cancelled' || undefined} aria-current={index === history.length - 1 && status === order.status ? 'step' : undefined}>
+                <span>{statusLabel(status)}</span>
+                {time && <time dateTime={at}>{orderDateTime.format(time)}</time>}
+              </li>
+            })}
+          </ol> : <p className="tige-note">Aucune étape horodatée n’est disponible pour cette commande.</p>}
+        </div>
+        {pendingPayment
+          ? <button className="tige-button tige-account-pay" type="button" disabled={Boolean(paying)} onClick={() => onPay(order.id)}>{paying === order.id ? 'Ouverture de Stripe…' : 'Reprendre le paiement'} <ArrowRight size={15} aria-hidden="true" /></button>
+          : <button className="tige-text-button" type="button" onClick={() => reorder(order.items.map(({ productId, quantity }) => ({ id: productId, quantity })))}>Recommander <ArrowRight size={15} aria-hidden="true" /></button>}
+      </li>
+    })}</ul> : <p className="tige-account-empty"><ShoppingBag size={18} aria-hidden="true" /> Vous n’avez pas encore de commande sur ce compte.</p>}
+  </section>
+}
+
+export function ShopAccount({ mode, plan, setPlan, reorder, onAuthenticated, onSignOut, section = 'overview', onReminderChange, onOpenReminder }: Options) {
   const [data, setData] = useState<ShopAccountData>({ customer: null })
   const [auth, setAuth] = useState<'login' | 'register'>('login')
   const [loading, setLoading] = useState(true)
   const [sending, setSending] = useState(false)
+  const [removing, setRemoving] = useState<string>()
+  const [paying, setPaying] = useState<string>()
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [verificationRequested, setVerificationRequested] = useState(false)
   const [linkProvider, setLinkProvider] = useState<ShopProvider>()
   const loggedIn = Boolean(data.customer)
   const loginForSubscription = mode === 'subscription' && !loggedIn
+  const showOrders = section !== 'calendar'
+  const showCalendar = section !== 'orders'
 
   const refresh = async () => {
     try { setData(await loadAccount(mode)) } catch (reason) {
@@ -96,15 +290,19 @@ export function ShopAccount({ mode, plan, setPlan, reorder, onAuthenticated }: O
     setSending(true)
     try {
       if (mode === 'account' || loginForSubscription) {
-        await shopApi(`/${auth}`, 'POST', fields)
+        const session = await shopApi<ShopAccountData>(`/${auth}`, 'POST', fields)
+        onReminderChange?.()
         if (onAuthenticated) onAuthenticated()
-        else await refresh()
+        else {
+          setData(session)
+          await refresh()
+        }
       } else if (mode === 'reminder') {
         const title = String(fields.title)
         const date = String(fields.date)
         if (loggedIn) {
           await shopApi('/reminders', 'POST', { label: title, date, email: fields.email === 'on' })
-          await refresh()
+          onReminderChange?.()
         }
         saveCalendar(title, date)
         setMessage(loggedIn ? 'Rappel enregistré et fichier calendrier téléchargé.' : 'Fichier calendrier téléchargé. Ouvrez-le pour ajouter le rappel.')
@@ -120,36 +318,53 @@ export function ShopAccount({ mode, plan, setPlan, reorder, onAuthenticated }: O
   }
 
   const logout = async () => {
+    if (sending) return
+    setSending(true)
     try {
       await shopApi('/logout', 'POST', {})
-      setData((previous) => ({ customer: null, oauthProviders: previous.oauthProviders, reminderEmail: previous.reminderEmail }))
-      setVerificationRequested(false)
-      setLinkProvider(undefined)
-      setError('')
     } catch {
       setError('Déconnexion impossible pour le moment.')
-    }
+      return
+    } finally { setSending(false) }
+    setData((previous) => ({ customer: null, oauthProviders: previous.oauthProviders, reminderEmail: previous.reminderEmail }))
+    setVerificationRequested(false)
+    setLinkProvider(undefined)
+    setAuth('login')
+    setMessage('')
+    setError('')
+    onSignOut?.()
+    onReminderChange?.()
   }
 
   const deleteReminder = async (id: string) => {
+    if (removing) return
+    setRemoving(id)
+    setError('')
+    setMessage('')
     try {
       await shopApi(`/reminders/${encodeURIComponent(id)}`, 'DELETE')
-      await refresh()
+      setData((previous) => ({ ...previous, reminders: previous.reminders?.filter((item) => item.id !== id) }))
+      setMessage('Rappel retiré.')
+      onReminderChange?.()
     } catch {
       setError('Le rappel n’a pas pu être retiré.')
-    }
+    } finally { setRemoving(undefined) }
   }
 
   const continuePayment = async (id: string) => {
+    if (paying) return
+    setPaying(id)
     setError('')
     try {
-      const { checkoutUrl } = await shopApi<{ checkoutUrl: string | null }>(`/orders/${encodeURIComponent(id)}`)
+      const path = `/orders/${encodeURIComponent(id)}`
+      const existing = await shopApi<{ checkoutUrl: string | null }>(path)
+      const checkoutUrl = existing.checkoutUrl ?? (await shopApi<{ checkoutUrl: string | null }>(`${path}/checkout`, 'POST', {})).checkoutUrl
       const url = checkoutUrl ? new URL(checkoutUrl) : null
       if (!url || url.origin !== 'https://checkout.stripe.com') throw new Error('Ce paiement n’est plus disponible.')
       location.assign(url.href)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Ce paiement n’est plus disponible.')
-    }
+    } finally { setPaying(undefined) }
   }
 
   const verification = async (kind: 'start' | 'confirm', code?: string) => {
@@ -201,26 +416,35 @@ export function ShopAccount({ mode, plan, setPlan, reorder, onAuthenticated }: O
     {!verificationRequested && <button className="tige-text-button" type="button" onClick={() => setVerificationRequested(true)}>J’ai déjà un code</button>}
   </section>
 
+  const calendar = <ReminderCalendar reminders={data.reminders ?? noReminders} loggedIn={loggedIn} removing={removing}
+    onRemove={(id) => void deleteReminder(id)} onOpenReminder={onOpenReminder} />
+  const authentication = <div className="tige-account-auth">
+    <div className="tige-filters tige-auth-toggle" aria-label="Accès au compte">
+      <button type="button" aria-pressed={auth === 'login'} disabled={sending} onClick={() => { setError(''); setAuth('login') }}>Connexion</button>
+      <button type="button" aria-pressed={auth === 'register'} disabled={sending} onClick={() => { setError(''); setAuth('register') }}>Créer un compte</button>
+    </div>
+    <p className="tige-note">{loginForSubscription ? 'Connectez-vous pour noter votre intérêt pour une formule.' : 'Retrouvez vos commandes, vos points et les dates auxquelles vous tenez.'}</p>
+    <form className="tige-form" key={auth} onSubmit={submit}>
+      {auth === 'register' && <label>Prénom<input name="name" autoComplete="given-name" maxLength={70} required /></label>}
+      <label>E-mail<input name="email" type="email" autoComplete="email" maxLength={254} required /></label>
+      <label>Mot de passe<input name="password" type="password" autoComplete={auth === 'register' ? 'new-password' : 'current-password'} minLength={auth === 'register' ? 12 : undefined} maxLength={128} required /></label>
+      {auth === 'register' && <p className="tige-note">Au moins 12 caractères.</p>}
+      <button type="submit" className="tige-button tige-wide" disabled={sending}>{sending ? 'Patientez…' : auth === 'login' ? 'Se connecter' : 'Créer mon compte'} <ArrowRight size={17} /></button>
+    </form>
+    {Boolean(data.oauthProviders?.length) && <section className="tige-providers" aria-label="Connexion avec un autre compte">
+      <p className="tige-note">Ou continuez avec</p><div>{data.oauthProviders?.map((provider) =>
+        <button type="button" key={provider} disabled={sending} onClick={() => void openProvider(provider)}>{providerName[provider]}</button>)}</div>
+    </section>}
+  </div>
+
   return <>
-    {(mode === 'account' || loginForSubscription) && (loading ? <p role="status">Chargement du compte…</p> : loggedIn ? <>
-      <div className="tige-member"><Flower2 size={26} strokeWidth={1.4} /><div><strong>{data.customer?.name ? `Bonjour ${data.customer.name}` : 'Club Tige'}</strong><p>{data.customer?.email} · {data.customer?.loyaltyPoints ?? 0} points fidélité</p></div></div>
+    {loading && <p role="status">Chargement du compte…</p>}
+    {!loading && mode === 'account' && (data.customer ? <div className="tige-account">
+      <AccountSummary customer={data.customer} />
       {emailVerification}
-      <h3 className="tige-form-title">Mes commandes</h3>
-      {data.orders?.length ? <ul className="tige-account-list">{data.orders.map((order) => <li key={order.id}>
-        <div><strong>{new Date(order.createdAt).toLocaleDateString('fr-FR')} · {euro(order.total)}</strong><p>{orderLabel[order.status] ?? order.status}</p><p>{order.items.map((line) => `${line.quantity} × ${line.name}`).join(', ')}</p></div>
-        {order.paymentStatus === 'pending'
-          ? <button className="tige-text-button" type="button" onClick={() => void continuePayment(order.id)}>Reprendre le paiement <ArrowRight size={15} /></button>
-          : <button className="tige-text-button" type="button" onClick={() => reorder(order.items.map(({ productId, quantity }) => ({ id: productId, quantity })))}>Recommander <ArrowRight size={15} /></button>}
-      </li>)}</ul> : <p className="tige-note">Vous n’avez pas encore de commande sur ce compte.</p>}
-      <h3 className="tige-form-title">Mes rappels</h3>
-      {data.reminders?.length ? <ul className="tige-account-list">{data.reminders.map((item) => <li key={item.id}>
-        <div><strong>{item.label}</strong><p>{localDate(item.date)}</p>{item.emailStatus && <p>{deliveryLabel[item.emailStatus]}</p>}</div>
-        <div className="tige-reminder-actions">
-          <button type="button" className="tige-text-button" aria-label={`Télécharger le rappel ${item.label}`} onClick={() => saveCalendar(item.label, item.date)}><ArrowDownToLine size={17} /></button>
-          <button type="button" className="tige-text-button" onClick={() => void deleteReminder(item.id)}>Retirer</button>
-        </div>
-      </li>)}</ul> : <p className="tige-note">Aucun rappel enregistré.</p>}
-      {data.customer?.hasPassword && data.oauthProviders?.some((provider) => !data.customer?.providers?.includes(provider)) && <section className="tige-providers" aria-label="Associer un compte">
+      {showOrders && data.orders && <AccountOrders orders={data.orders} overview={section === 'overview'} paying={paying} onPay={(id) => void continuePayment(id)} reorder={reorder} />}
+      {showCalendar && data.reminders && calendar}
+      {section === 'overview' && data.customer.hasPassword && data.oauthProviders?.some((provider) => !data.customer?.providers?.includes(provider)) && <section className="tige-providers" aria-label="Associer un compte">
         <p className="tige-note">Associez un compte utilisant la même adresse e-mail.</p>
         <div>{data.oauthProviders.filter((provider) => !data.customer?.providers?.includes(provider)).map((provider) =>
           <button type="button" key={provider} disabled={sending} onClick={() => setLinkProvider(provider)}>Associer {providerName[provider]}</button>)}</div>
@@ -234,26 +458,14 @@ export function ShopAccount({ mode, plan, setPlan, reorder, onAuthenticated }: O
           <button type="submit" className="tige-button tige-wide" disabled={sending}>Continuer avec {providerName[linkProvider]} <ArrowRight size={17} /></button>
         </form>}
       </section>}
-      <button className="tige-text-button" type="button" onClick={() => void logout()}>Se déconnecter <ArrowRight size={15} /></button>
-    </> : <>
-      <div className="tige-filters tige-auth-toggle" aria-label="Accès au compte">
-        <button type="button" aria-pressed={auth === 'login'} onClick={() => { setError(''); setAuth('login') }}>Connexion</button>
-        <button type="button" aria-pressed={auth === 'register'} onClick={() => { setError(''); setAuth('register') }}>Créer un compte</button>
-      </div>
-      <p className="tige-note">{loginForSubscription ? 'Connectez-vous pour noter votre intérêt pour une formule.' : 'Retrouvez vos commandes, vos points et les dates auxquelles vous tenez.'}</p>
-      <form className="tige-form" key={auth} onSubmit={submit}>
-        {auth === 'register' && <label>Prénom<input name="name" autoComplete="given-name" maxLength={70} required /></label>}
-        <label>E-mail<input name="email" type="email" autoComplete="email" maxLength={254} required /></label>
-        <label>Mot de passe<input name="password" type="password" autoComplete={auth === 'register' ? 'new-password' : 'current-password'} minLength={auth === 'register' ? 12 : undefined} maxLength={128} required /></label>
-        {auth === 'register' && <p className="tige-note">Au moins 12 caractères.</p>}
-        <button type="submit" className="tige-button tige-wide" disabled={sending}>{sending ? 'Patientez…' : auth === 'login' ? 'Se connecter' : 'Créer mon compte'} <ArrowRight size={17} /></button>
-      </form>
-      {Boolean(data.oauthProviders?.length) && <section className="tige-providers" aria-label="Connexion avec un autre compte">
-        <p className="tige-note">Ou continuez avec</p><div>{data.oauthProviders?.map((provider) =>
-          <button type="button" key={provider} disabled={sending} onClick={() => void openProvider(provider)}>{providerName[provider]}</button>)}</div>
-      </section>}
-    </>)}
-    {mode === 'reminder' && <>
+      <button className="tige-text-button tige-account-logout" type="button" disabled={sending} onClick={() => void logout()}><LogOut size={15} aria-hidden="true" /> Se déconnecter</button>
+    </div> : <div className="tige-account">
+      {!onAuthenticated && section === 'calendar' && calendar}
+      {authentication}
+      {!onAuthenticated && section === 'overview' && calendar}
+    </div>)}
+    {!loading && loginForSubscription && authentication}
+    {!loading && mode === 'reminder' && <>
       <p>Une date à ne pas oublier ? Téléchargez un rappel compatible avec Apple Calendrier, Google Agenda et les autres calendriers.</p>
       <form className="tige-form" onSubmit={submit}>
         <label>Occasion<input name="title" placeholder="Anniversaire de Camille" maxLength={80} required /></label>
@@ -264,7 +476,7 @@ export function ShopAccount({ mode, plan, setPlan, reorder, onAuthenticated }: O
       </form>
       {emailVerification}
     </>}
-    {mode === 'subscription' && loggedIn && <>
+    {!loading && mode === 'subscription' && loggedIn && <>
       <p>Un bouquet de saison livré à Paris, selon le rythme qui vous convient.</p>
       <form className="tige-form" onSubmit={submit}>
         <fieldset className="tige-plans"><legend>Choisissez votre rythme</legend>{shopPlans.map((item) => <label key={item.id}><input type="radio" name="plan" value={item.id} checked={plan === item.id} onChange={() => setPlan(item.id)} /><span>{item.name}</span><strong>{euro(item.price)} <small>/ bouquet</small></strong></label>)}</fieldset>

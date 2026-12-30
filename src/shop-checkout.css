@@ -1,0 +1,196 @@
+.tige-checkout.tige-form {
+  gap: 16px;
+}
+
+.tige-checkout-card {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper);
+}
+
+.tige-checkout-card h3,
+.tige-checkout-windows legend {
+  margin: 0;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 680;
+}
+
+.tige-checkout-recipient,
+.tige-checkout-preferences {
+  display: grid;
+  gap: 11px;
+}
+
+.tige-checkout-address-row {
+  grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
+}
+
+.tige-checkout-windows {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.tige-checkout-windows legend {
+  padding: 0 0 7px;
+}
+
+.tige-checkout-chips {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 7px;
+}
+
+.tige-checkout-chip,
+.tige-checkout-surprise {
+  position: relative;
+}
+
+.tige-checkout-chip input,
+.tige-checkout-surprise input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.tige-checkout-chip span {
+  display: grid;
+  min-height: 44px;
+  place-items: center;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--paper);
+  text-align: center;
+  line-height: 1.2;
+}
+
+.tige-checkout-chip:hover span {
+  border-color: var(--accent);
+}
+
+.tige-checkout-chip input:checked + span {
+  color: var(--paper);
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.tige-checkout-chip input:focus-visible + span,
+.tige-checkout-surprise:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.tige-checkout .tige-checkout-surprise {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tige-checkout-preference-icon {
+  display: grid;
+  width: 35px;
+  height: 35px;
+  place-items: center;
+  border-radius: 11px;
+  color: var(--ink);
+  background: var(--green);
+}
+
+.tige-checkout-surprise-copy {
+  display: grid;
+  gap: 1px;
+}
+
+.tige-checkout-surprise-copy small {
+  color: var(--soft);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.tige-checkout-toggle {
+  position: relative;
+  width: 37px;
+  height: 22px;
+  border: 1px solid var(--soft);
+  border-radius: 100px;
+  color: var(--soft);
+  background: var(--paper);
+}
+
+.tige-checkout-toggle::before {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: currentColor;
+  content: '';
+}
+
+.tige-checkout-surprise input:checked + .tige-checkout-toggle {
+  color: var(--paper);
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.tige-checkout-surprise input:checked + .tige-checkout-toggle::before {
+  left: 18px;
+}
+
+.tige-checkout-summary .tige-totals {
+  margin-block: 7px 0;
+}
+
+.tige-checkout .tige-checkout-submit {
+  color: var(--paper);
+  background: var(--ink);
+}
+
+.tige-checkout .tige-checkout-submit:hover:not(:disabled) {
+  background: var(--accent);
+}
+
+.tige-checkout-back {
+  justify-self: center;
+}
+
+@media (max-width: 335px) {
+  .tige-checkout-address-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (forced-colors: active) {
+  .tige-checkout-chip input:checked + span,
+  .tige-checkout-surprise input:checked + .tige-checkout-toggle {
+    forced-color-adjust: none;
+    color: HighlightText;
+    background: Highlight;
+    border-color: Highlight;
+  }
+
+  .tige-checkout-toggle::before {
+    forced-color-adjust: none;
+    background: ButtonText;
+  }
+
+  .tige-checkout-surprise input:checked + .tige-checkout-toggle::before {
+    background: HighlightText;
+  }
+}

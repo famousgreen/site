@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
+import type { ShopDeliveryWindow } from '../src/shop-catalog.js'
 import type { ReminderEmailJob } from './shop-reminder-jobs.js'
 
 export type ShopProduct = {
@@ -38,6 +39,8 @@ export type Delivery = {
   date?: string
   note?: string
   email?: string
+  deliveryWindow?: ShopDeliveryWindow
+  surprise?: true
 }
 type Session = { digest: string; customerId?: string; adminVersion?: string; expiresAt: number }
 

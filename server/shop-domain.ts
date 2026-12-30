@@ -1,4 +1,4 @@
-import { shopProducts } from '../src/shop-catalog.js'
+import { isShopDeliveryWindow, shopProducts } from '../src/shop-catalog.js'
 import { date, fail, integer, normalizedEmail, record, safeId, text } from './shop-security.js'
 import type { Customer, Delivery, Ingredient, OrderStatus, ShopCard, ShopOrder, ShopProduct, ShopState, StockItem } from './shop-store.js'
 
@@ -139,22 +139,29 @@ export const placeItems = (input: unknown) => {
 
 export const deliveryFields = (input: unknown): Delivery => {
   const delivery = record(input)
-  const { address, city, date: day, note, email } = delivery
+  const { address, city, date: day, note, email, deliveryWindow, surprise } = delivery
   const recipient = delivery.recipient ?? delivery.name
   const postalCode = delivery.postalCode ?? delivery.postcode
   const postcode = text(postalCode, 5, 5, 'Paris postal code')
   if (!/^(750(?:0[1-9]|1[0-9]|20)|75116)$/.test(postcode)) return fail(400, 'Delivery is only available in Paris')
   if (city !== undefined && text(city, 1, 50, 'delivery city').toLowerCase() !== 'paris') return fail(400, 'Delivery is only available in Paris')
+  if (deliveryWindow !== undefined && !isShopDeliveryWindow(deliveryWindow)) return fail(400, 'Invalid delivery window')
+  if (surprise !== undefined && typeof surprise !== 'boolean') return fail(400, 'Invalid surprise preference')
   // A retry can legitimately happen after the original delivery date; validate
   // that it's not in the past only when first creating the order.
+  const deliveryDate = day === undefined || day === '' ? '' : date(day, '0001-01-01')
+  if (deliveryWindow && !deliveryDate) return fail(400, 'Invalid delivery date')
+  // Keep the fingerprint for existing orders unchanged when no preference is set.
   return {
     recipient: text(recipient, 1, 100, 'recipient'),
     address: text(address, 2, 300, 'delivery address', true),
     postalCode: postcode,
     city: 'Paris',
-    date: day === undefined || day === '' ? '' : date(day, '0001-01-01'),
+    date: deliveryDate,
     note: note === undefined ? '' : text(note, 0, 500, 'delivery note', true),
     ...(email === undefined ? {} : { email: normalizedEmail(email) }),
+    ...(deliveryWindow === undefined ? {} : { deliveryWindow }),
+    ...(surprise === true ? { surprise: true } : {}),
   }
 }
 

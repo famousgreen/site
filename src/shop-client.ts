@@ -1,4 +1,4 @@
-import type { ShopProduct } from './shop-catalog'
+import type { ShopDeliveryWindow, ShopProduct } from './shop-catalog'
 
 export type Lines = { id: string; quantity: number }[]
 export type ShopProvider = 'google' | 'apple'
@@ -8,8 +8,11 @@ export type ShopOrder = {
   createdAt: string
   status: string
   paymentStatus?: string
+  mode?: 'demo' | 'manual' | 'stripe'
   checkoutUrl?: string
   total: number
+  delivery?: { date?: string; deliveryWindow?: ShopDeliveryWindow }
+  history?: { status: string; at: string }[]
   items: { productId: string; name: string; quantity: number }[]
 }
 export type ShopReminder = { id: string; label: string; date: string; email?: boolean; emailStatus?: 'scheduled' | 'sent' | 'failed' | 'waiting' | 'unavailable' | 'off' }
@@ -33,8 +36,6 @@ export const photoUrl = (product: Pick<ShopProduct, 'image'>) =>
   product.image.startsWith('/') && !product.image.startsWith('//')
     ? `${import.meta.env.BASE_URL.replace(/\/$/, '')}${product.image}`
     : product.image
-
-export const catalogImage = (image: string) => `${import.meta.env.BASE_URL}images/fleurs/${image}.webp`
 
 export class ShopRequestError extends Error {
   status: number
