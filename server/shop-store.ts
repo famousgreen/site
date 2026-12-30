@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
+import type { ReminderEmailJob } from './shop-reminder-jobs.js'
 
 export type ShopProduct = {
   id: string
@@ -44,7 +45,10 @@ export type Customer = {
   id: string
   name: string
   email: string
-  password: string
+  password?: string
+  emailVerifiedAt?: string
+  emailVerification?: { digest: string; expiresAt: number; requestedAt: number }
+  identities?: { provider: 'google' | 'apple'; subject: string }[]
   createdAt: string
   status: CustomerStatus
   loyaltyPoints: number
@@ -77,7 +81,7 @@ export type ShopOrder = {
   }
 }
 
-export type Reminder = { id: string; customerId: string; date: string; label: string; email: boolean; createdAt: string }
+export type Reminder = { id: string; customerId: string; date: string; label: string; email: boolean; createdAt: string; emailJob?: ReminderEmailJob }
 export type Subscription = {
   id: string
   customerId: string

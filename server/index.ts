@@ -123,7 +123,7 @@ const start = async () => {
         fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.shop-data.local/**', shopStorePath, `${shopStorePath}.*.tmp`] },
       },
     })
-  const shop = createShopHandler({ storePath: shopStorePath })
+  const shop = createShopHandler({ storePath: shopStorePath, runReminderJobs: true })
 
   const handle = async (request: IncomingMessage, response: ServerResponse) => {
     const pathname = new URL(request.url ?? '/', 'http://localhost').pathname

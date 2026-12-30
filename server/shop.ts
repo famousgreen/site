@@ -12,8 +12,16 @@ import {
 } from './shop-security.js'
 import { isStripeSession, orderButtons, prepareStripeCheckout, telegramRequest, verifiedStripeEvent } from './shop-services.js'
 import type { ShopStripeConfig, ShopTelegramConfig } from './shop-services.js'
+import { createResendTransport } from './shop-mail.js'
+import type { MailTransport } from './shop-mail.js'
+import { createReminderEmailRunner, setReminderEmailPreference } from './shop-reminder-jobs.js'
+import { loadShopOAuth } from './shop-oauth.js'
+import type { ShopOAuthProviderMap } from './shop-oauth.js'
+import {
+  callbackValue, createOAuthAttempts, federatedCustomer, isOAuthName, oauthCallbackParams, oauthPurpose,
+} from './shop-oauth-flow.js'
 import { createShopStore } from './shop-store.js'
-import type { CheckoutMode, Customer, OrderStatus, ShopCard, ShopOrder, ShopProduct, ShopState, StockItem } from './shop-store.js'
+import type { CheckoutMode, Customer, OrderStatus, Reminder, ShopCard, ShopOrder, ShopProduct, ShopState, StockItem } from './shop-store.js'
 
 export type ShopHandlerOptions = {
   storePath?: string
@@ -26,6 +34,9 @@ export type ShopHandlerOptions = {
   initialStock?: readonly StockItem[]
   stripe?: ShopStripeConfig
   telegram?: ShopTelegramConfig
+  mail?: MailTransport
+  oauth?: ShopOAuthProviderMap
+  runReminderJobs?: boolean
   env?: NodeJS.ProcessEnv
   now?: () => number
   fetch?: typeof fetch
@@ -73,6 +84,20 @@ export const createShopHandler = (options: ShopHandlerOptions = {}) => {
   const publicOriginValue = options.publicOrigin ?? env.SHOP_PUBLIC_ORIGIN ?? env.APP_PUBLIC_URL
   const publicOrigin = publicOriginValue ? originFrom(publicOriginValue) : undefined
   const secure = options.secureCookies ?? (!local || publicOrigin?.startsWith('https:') === true)
+  const mail = options.mail ?? (env.SHOP_RESEND_API_KEY?.trim() && env.SHOP_MAIL_FROM?.trim()
+    ? createResendTransport({ apiKey: env.SHOP_RESEND_API_KEY.trim(), from: env.SHOP_MAIL_FROM.trim(), fetcher, now }) : undefined)
+  const providers = options.oauth ?? loadShopOAuth({ env, publicOrigin: options.publicOrigin ?? env.SHOP_PUBLIC_ORIGIN, fetch: fetcher, now })
+  const attempts = createOAuthAttempts(now, secure)
+  const authOptions = {
+    oauthProviders: Object.keys(providers),
+    reminderEmail: Boolean(mail),
+  }
+  const runner = mail ? createReminderEmailRunner({ store, transport: mail, now }) : undefined
+  if (runner && options.runReminderJobs) {
+    const tick = () => void runner.runDue().catch(() => { console.warn('Tige reminder worker could not complete its scan') })
+    setInterval(tick, 30_000).unref()
+    tick()
+  }
   const stripe = options.stripe ?? {
     secretKey: env.SHOP_STRIPE_SECRET_KEY,
     webhookSecret: env.SHOP_STRIPE_WEBHOOK_SECRET,
@@ -99,6 +124,12 @@ export const createShopHandler = (options: ShopHandlerOptions = {}) => {
   const checkoutFlights = new Map<string, Promise<ShopOrder>>()
   const telegramDeleteFlights = new Set<string>()
   const isoNow = () => new Date(now()).toISOString()
+  const reminderView = ({ id, label, date, createdAt, email, emailJob, customerId }: Reminder, customer?: Customer) => ({
+    id, label, title: label, date, createdAt, email, customerId,
+    emailStatus: !email ? 'off' : emailJob?.status === 'sent' ? 'sent'
+      : emailJob?.status === 'failed' || emailJob?.status === 'cancelled' || emailJob?.status === 'expired' ? 'failed'
+        : !customer?.emailVerifiedAt ? 'waiting' : !mail ? 'unavailable' : 'scheduled',
+  })
 
   const session = (state: ShopState, req: IncomingMessage) => {
     const customerToken = cookie(req, 'shop_customer')
@@ -113,7 +144,7 @@ export const createShopHandler = (options: ShopHandlerOptions = {}) => {
     return { customer, admin }
   }
 
-  const sessionView = (customer?: Customer, admin = false) => ({ customer: customer ? customerView(customer) : null, admin })
+  const sessionView = (customer?: Customer, admin = false) => ({ customer: customer ? customerView(customer) : null, admin, ...authOptions })
   const requireCustomer = (state: ShopState, req: IncomingMessage) => session(state, req).customer ?? fail(401, 'Please sign in')
   const requireAdmin = (state: ShopState, req: IncomingMessage) => {
     if (!session(state, req).admin) return fail(401, 'Admin sign-in required')
@@ -130,6 +161,84 @@ export const createShopHandler = (options: ShopHandlerOptions = {}) => {
     if (authFlights >= 2) return fail(429, 'Too many authentication attempts')
     authFlights++
     try { return await work() } finally { authFlights-- }
+  }
+
+  const oauthCallback = async (req: IncomingMessage, res: ServerResponse, provider: 'google' | 'apple') => {
+    let result = 'erreur'
+    try {
+      const adapter = providers[provider]
+      if (!adapter) return fail(503, 'Sign-in provider is not configured')
+      const params = await oauthCallbackParams(req, provider)
+      const attempt = attempts.consume(req, res, provider, callbackValue(params, 'state', 80))
+      if (params.has('error')) {
+        result = 'annule'
+      } else {
+        const identity = await adapter.exchange({
+          code: callbackValue(params, 'code', 4096), nonce: attempt.nonce, codeVerifier: attempt.codeVerifier,
+          user: params.getAll('user').length === 1 ? params.get('user') ?? undefined : undefined,
+        })
+        if (identity.provider !== provider) return fail(401, 'Invalid sign-in callback')
+        const cookieValue = await store.change((state) => {
+          const customer = federatedCustomer(state, provider, identity, now(), attempt.link)
+          return newSession(state, attempt.link?.sessionDigest ?? cookie(req, 'shop_customer'), customer.id)
+        })
+        const clear = res.getHeader('Set-Cookie')
+        res.setHeader('Set-Cookie', typeof clear === 'string' ? [clear, cookieValue] : cookieValue)
+        result = attempt.link ? 'lie' : attempt.purpose === 'checkout' ? 'commande' : attempt.purpose === 'subscription' ? 'abonnement' : 'connexion'
+      }
+    } catch (error) {
+      if (error instanceof ShopError && error.status === 409) result = 'associer'
+    } finally {
+      res.writeHead(303, {
+        'Location': `/fleurs?compte=${result}`,
+        'Cache-Control': 'no-store',
+        'Referrer-Policy': 'no-referrer',
+      })
+      res.end()
+    }
+  }
+
+  const requestEmailVerification = async (req: IncomingMessage) => {
+    if (!mail) return fail(503, 'Reminder email is not configured')
+    const account = requireCustomer(await store.read(), req)
+    if (account.emailVerifiedAt) return
+    rate(`verification-send:${account.id}`, 4, 60 * 60_000)
+    const code = token()
+    const stamp = now()
+    const challenge = await store.change((state) => {
+      const current = requireCustomer(state, req)
+      if (current.emailVerifiedAt) return
+      if (current.emailVerification && current.emailVerification.requestedAt + 60_000 > stamp) {
+        return fail(429, 'Verification code was recently sent')
+      }
+      current.emailVerification = { digest: digest(code), requestedAt: stamp, expiresAt: stamp + 30 * 60_000 }
+      return { email: current.email, id: current.id }
+    })
+    if (!challenge) return
+    try {
+      await mail.send({
+        to: challenge.email,
+        subject: 'Tige — Confirmez votre adresse e-mail',
+        text: `Pour recevoir les rappels de Tige, collez ce code dans votre compte boutique :\n\n${code}\n\nCe code est valable 30 minutes. Ne le communiquez à personne. Si vous n’avez pas demandé ce code, ignorez ce message.`,
+        idempotencyKey: `tige-verify-${challenge.id}-${digest(code)}`,
+      })
+    } catch {
+      return fail(502, 'Verification email could not be sent')
+    }
+  }
+
+  const confirmEmailVerification = async (req: IncomingMessage) => {
+    const { code } = await jsonBody(req)
+    const account = requireCustomer(await store.read(), req)
+    rate(`verification-confirm:${account.id}`, 8, 30 * 60_000)
+    if (typeof code !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(code.trim())) return fail(400, 'Invalid or expired verification code')
+    await store.change((state) => {
+      const current = requireCustomer(state, req)
+      if (!current.emailVerification || current.emailVerification.expiresAt <= now()
+        || !equal(digest(code.trim()), current.emailVerification.digest)) return fail(400, 'Invalid or expired verification code')
+      current.emailVerifiedAt ??= isoNow()
+      delete current.emailVerification
+    })
   }
 
   const submitNotification = async (order: ShopOrder) => {
@@ -343,9 +452,10 @@ export const createShopHandler = (options: ShopHandlerOptions = {}) => {
           ...orderView(order), customerId: order.customerId, notificationStatus: order.notification.status,
         })),
         customers: state.customers.map(customerView),
-        reminders: state.reminders,
+        reminders: state.reminders.map((item) => reminderView(item, state.customers.find(({ id }) => id === item.customerId))),
         subscriptions: state.subscriptions,
-        dueReminders: state.reminders.filter((reminder) => reminder.date <= todayInParis(now())),
+        dueReminders: state.reminders.filter((reminder) => reminder.date <= todayInParis(now()))
+          .map((item) => reminderView(item, state.customers.find(({ id }) => id === item.customerId))),
       })
       const view = result()
       if (route === '/admin/overview' || route === '/admin') return send(res, 200, view)
@@ -417,13 +527,19 @@ export const createShopHandler = (options: ShopHandlerOptions = {}) => {
     return send(res, 200, body)
   }
 
-  return async (req: IncomingMessage, res: ServerResponse): Promise<boolean> => {
+  const handle = async (req: IncomingMessage, res: ServerResponse): Promise<boolean> => {
     const pathname = (req.url ?? '').split('?')[0].replace(/\/$/, '')
     if (pathname !== routePrefix && !pathname.startsWith(`${routePrefix}/`)) return false
     const route = pathname.slice(routePrefix.length)
     const method = req.method ?? 'GET'
     const ip = req.socket?.remoteAddress ?? 'unknown'
     try {
+      const callback = /^\/oauth\/(google|apple)\/callback$/.exec(route)
+      if (callback && isOAuthName(callback[1])) {
+        rate(`oauth-callback:${ip}`, 40, 15 * 60_000)
+        await oauthCallback(req, res, callback[1])
+        return true
+      }
       if (method === 'POST' && route === '/stripe/webhook') {
         await stripeWebhook(req)
         send(res, 200, { ok: true })
@@ -448,6 +564,33 @@ export const createShopHandler = (options: ShopHandlerOptions = {}) => {
       } else if (method === 'GET' && route === '/session') {
         const { customer, admin } = session(await store.read(), req)
         send(res, 200, sessionView(customer, admin))
+      } else if (method === 'POST' && /^\/oauth\/(google|apple)\/start$/.test(route)) {
+        const provider = route.split('/')[2]
+        if (!isOAuthName(provider)) return fail(404, 'Unknown sign-in provider')
+        const adapter = providers[provider]
+        if (!adapter) return fail(503, 'Sign-in provider is not configured')
+        rate(`oauth-start:${ip}`, 25, 15 * 60_000)
+        const input = await jsonBody(req)
+        const state = await store.read()
+        const { customer } = session(state, req)
+        let link: { customerId: string; sessionDigest: string } | undefined
+        if (input.intent === 'link') {
+          const sessionDigest = cookie(req, 'shop_customer')
+          if (!customer?.password || !sessionDigest) return fail(401, 'Please sign in')
+          rate(`oauth-link:${customer.id}`, 6, 15 * 60_000)
+          const password = customerPassword(input.password)
+          if (!await authWork(() => verifyPassword(password, customer.password))) return fail(401, 'Invalid email or password')
+          link = { customerId: customer.id, sessionDigest }
+        } else if (customer) return fail(409, 'Sign out before switching accounts')
+        const flow = adapter.start()
+        attempts.start(res, provider, oauthPurpose(input.purpose), flow, link)
+        send(res, 200, { url: flow.url })
+      } else if (method === 'POST' && route === '/email/verification/start') {
+        await requestEmailVerification(req)
+        send(res, 202, { ok: true })
+      } else if (method === 'POST' && route === '/email/verification/confirm') {
+        await confirmEmailVerification(req)
+        send(res, 200, { ok: true })
       } else if (method === 'POST' && route === '/admin/login') {
         rate(`admin:${ip}`, 8, 15 * 60_000)
         if (!adminCredential || !adminVersion) return fail(503, 'Admin sign-in is unavailable')
@@ -523,7 +666,7 @@ export const createShopHandler = (options: ShopHandlerOptions = {}) => {
           ...orderView(order), lines: order.items.map((item) => ({ id: item.productId, name: item.name, quantity: item.quantity })),
         })) : []
         const reminders = customer ? state.reminders.filter((item) => item.customerId === customer.id)
-          .map((item) => ({ ...item, title: item.label })) : []
+          .map((item) => reminderView(item, customer)) : []
         send(res, 200, { ...sessionView(customer, admin), user, orders, reminders, points: customer?.loyaltyPoints ?? 0 })
       } else if (method === 'GET' && (route === '/orders' || route.startsWith('/orders/'))) {
         const state = await store.read()
@@ -547,13 +690,16 @@ export const createShopHandler = (options: ShopHandlerOptions = {}) => {
         const isReminder = route === '/reminders'
         if (method === 'GET') {
           const state = await store.read()
-          const { id } = requireCustomer(state, req)
-          const key = isReminder ? 'reminders' : 'subscriptions'
-          send(res, 200, { [key]: state[key].filter((item) => item.customerId === id) })
+          const customer = requireCustomer(state, req)
+          if (isReminder) send(res, 200, {
+            reminders: state.reminders.filter((item) => item.customerId === customer.id).map((item) => reminderView(item, customer)),
+          })
+          else send(res, 200, { subscriptions: state.subscriptions.filter((item) => item.customerId === customer.id) })
         } else {
           const input = await jsonBody(req)
           const result = await store.change((state) => {
-            const { id: customerId, email: accountEmail } = requireCustomer(state, req)
+            const customer = requireCustomer(state, req)
+            const { id: customerId, email: accountEmail } = customer
             const common = { id: randomUUID(), customerId, createdAt: isoNow() }
             if (isReminder) {
               const label = text(input.label ?? input.title, 1, 120, 'reminder label')
@@ -562,12 +708,13 @@ export const createShopHandler = (options: ShopHandlerOptions = {}) => {
               const email = input.email === true
               const existing = state.reminders.find((item) => item.customerId === customerId && item.date === day && item.label === label)
               if (existing) {
-                existing.email = email
-                return { status: 200, body: { reminder: { ...existing, title: existing.label } } }
+                setReminderEmailPreference(existing, email, now())
+                return { status: 200, body: { reminder: reminderView(existing, customer) } }
               }
-              const reminder = { ...common, label, date: day, email }
+              const reminder = { ...common, label, date: day, email: false }
+              setReminderEmailPreference(reminder, email, now())
               state.reminders.push(reminder)
-              return { status: 201, body: { reminder: { ...reminder, title: reminder.label } } }
+              return { status: 201, body: { reminder: reminderView(reminder, customer) } }
             }
             const planId = safeId(input.planId ?? input.plan, 'plan ID')
             if (!shopPlans.some((plan) => plan.id === planId)) return fail(400, 'Invalid subscription plan')
@@ -591,4 +738,5 @@ export const createShopHandler = (options: ShopHandlerOptions = {}) => {
     }
     return true
   }
+  return Object.assign(handle, { runReminderEmails: runner?.runDue })
 }

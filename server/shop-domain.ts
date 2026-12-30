@@ -172,8 +172,9 @@ export const orderLines = (state: ShopState, seed: ReturnType<typeof seedCatalog
   return { items, ingredients: [...ingredients].map(([sku, quantity]) => ({ sku, quantity })) }
 }
 
-export const customerView = ({ id, name, email, status, createdAt, loyaltyPoints }: Customer) =>
-  ({ id, name, email, status, createdAt, loyaltyPoints })
+export const customerView = ({ id, name, email, status, createdAt, loyaltyPoints, emailVerifiedAt, password, identities }: Customer) =>
+  ({ id, name, email, status, createdAt, loyaltyPoints, emailVerified: Boolean(emailVerifiedAt), hasPassword: Boolean(password),
+    providers: identities?.map(({ provider }) => provider) ?? [] })
 
 export const orderView = (order: ShopOrder) => {
   const { id, mode, status, paymentStatus, items, subtotal, deliveryFee, total, currency, delivery, history, loyaltyPoints, createdAt } = order

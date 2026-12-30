@@ -1,7 +1,8 @@
 import type { ShopProduct } from './shop-catalog'
 
 export type Lines = { id: string; quantity: number }[]
-export type ShopUser = { email: string; name?: string; loyaltyPoints?: number }
+export type ShopProvider = 'google' | 'apple'
+export type ShopUser = { email: string; name?: string; loyaltyPoints?: number; emailVerified?: boolean; hasPassword?: boolean; providers?: ShopProvider[] }
 export type ShopOrder = {
   id: string
   createdAt: string
@@ -11,9 +12,11 @@ export type ShopOrder = {
   total: number
   items: { productId: string; name: string; quantity: number }[]
 }
-export type ShopReminder = { id: string; label: string; date: string; email?: boolean }
+export type ShopReminder = { id: string; label: string; date: string; email?: boolean; emailStatus?: 'scheduled' | 'sent' | 'failed' | 'waiting' | 'unavailable' | 'off' }
 export type ShopAccountData = {
   customer: ShopUser | null
+  oauthProviders?: ShopProvider[]
+  reminderEmail?: boolean
   orders?: ShopOrder[]
   reminders?: ShopReminder[]
 }
@@ -50,6 +53,9 @@ const shopErrors: Record<string, string> = {
   'Invalid delivery date': 'Vérifiez la date de livraison.',
   'Too many authentication attempts': 'Trop de tentatives. Réessayez dans quelques minutes.',
   'Invalid delivery postcode': 'Choisissez un code postal de Paris.',
+  'Invalid or expired verification code': 'Ce code est incorrect ou expiré. Demandez un nouveau code si nécessaire.',
+  'Verification code was recently sent': 'Un code vient d’être demandé. Attendez une minute avant de réessayer.',
+  'Verification email could not be sent': 'Le code n’a pas pu être envoyé pour le moment. Réessayez bientôt.',
 }
 
 export async function shopApi<T>(path: string, method = 'GET', body?: object): Promise<T> {
