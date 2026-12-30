@@ -157,7 +157,7 @@ export function ShopCheckout({ mode, sending, onSubmit, draft, onDraft, summary,
           <h3 id={`${id}-summary`}>Récapitulatif</h3>
           {summary}
         </section>
-        <div className="tige-checkout-pay">
+        <div className="tige-checkout-pay" data-editing={editing || writing ? true : undefined}>
           {error && <p className="tige-error" role="alert">{error}</p>}
           <p className="tige-note" id={`${id}-payment`}><LockKeyhole size={13} aria-hidden="true" /> {paymentNotice[mode]}</p>
           {editing && <p className="tige-note">Enregistrez le destinataire pour continuer.</p>}

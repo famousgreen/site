@@ -48,6 +48,7 @@
 .tige-checkout-summary .tige-totals { margin-block: 6px 0; }
 .tige-checkout-summary .tige-totals div:last-child { font-size: 16px; }
 .tige-checkout-pay { position: sticky; bottom: 0; z-index: 1; display: grid; gap: 5px; background: var(--paper); padding-block: 5px max(5px, env(safe-area-inset-bottom)); }
+.tige-checkout-pay[data-editing] { position: static; }
 .tige-checkout-pay > .tige-note { display: flex; align-items: center; gap: 5px; font-size: 11px; }
 .tige-checkout-pay > .tige-note svg { flex: none; }
 .tige-checkout .tige-checkout-submit { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; text-align: start; color: var(--paper); background: var(--ink); border-color: var(--ink); box-shadow: 0 5px 15px #213c2437; }

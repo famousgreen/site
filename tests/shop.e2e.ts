@@ -76,7 +76,8 @@ test('mobile: explore, compose a gift, sign up, order and use a real reminder', 
     await page.getByRole('button', { name: 'Léger' }).click()
     await expect(page.getByText('Commencez par un surnom', { exact: false })).toBeVisible()
     await expect(page.getByLabel('Votre message')).toHaveValue(note)
-    await capture(page, 'tige_checkout_carte_mobile_390.png')
+    await page.getByRole('heading', { name: 'La carte', exact: true }).evaluate((element) => element.scrollIntoView({ block: 'start' }))
+    await capture(page, 'tige_checkout_editeur_carte_mobile_390.png')
     const updatedNote = `${note} À très vite.`
     await page.getByLabel('Votre message').fill(updatedNote)
     await page.getByRole('button', { name: 'Enregistrer la carte' }).click()
