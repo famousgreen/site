@@ -19,13 +19,16 @@ test('desktop hero follows the editorial reference proportions', async ({ page }
     return { family: style.fontFamily, width: element.getBoundingClientRect().width }
   })
   expect(typography.family).toContain('Cormorant Garamond')
-  expect(typography.width).toBeGreaterThan(1200)
+  expect(typography.width).toBeLessThan(1440)
   const nameBounds = await title.locator('span').evaluateAll((spans) => spans.map((span) => span.getBoundingClientRect()))
   expect(nameBounds[0].left).toBeLessThanOrEqual(45)
-  expect(nameBounds[1].right).toBeGreaterThanOrEqual(1380)
+  expect(Math.max(...nameBounds.map((box) => box.right))).toBeLessThanOrEqual(1440)
 
   const photoWidths = await hero.locator('.photo').evaluateAll((photos) => photos.map((photo) => photo.getBoundingClientRect().width))
-  expect(photoWidths[2]).toBeGreaterThan(photoWidths[1] * 2)
+  expect(photoWidths[1]).toBeGreaterThan(photoWidths[0])
+  expect(photoWidths[0]).toBeGreaterThan(photoWidths[2])
+  expect(photoWidths[3]).toBeGreaterThan(photoWidths[2])
+  expect(photoWidths[1] / photoWidths[2]).toBeGreaterThan(1.6)
 })
 
 for (const width of [320, 390, 768]) {

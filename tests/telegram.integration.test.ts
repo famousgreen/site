@@ -238,7 +238,7 @@ describe('static handler robustness', () => {
 
   test('path traversal attempts never leave dist', async () => {
     const response = await rawGet('/..%2f..%2fpackage.json')
-    assert.equal(response.status, 200)
+    assert.equal(response.status, 404)
     assert.ok(!response.body.includes('"dependencies"'))
   })
 

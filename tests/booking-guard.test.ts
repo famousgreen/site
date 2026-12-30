@@ -62,7 +62,7 @@ beforeEach(() => {
 describe('booking rate limiting', () => {
   test('allows requests under the limit and returns a generic 429 beyond it', async () => {
     process.env.BOOKING_RATE_LIMIT = '3'
-    const headers = { 'x-real-ip': '203.0.113.7' }
+    const headers = { 'x-forwarded-for': '203.0.113.7' }
     for (let i = 0; i < 3; i += 1) {
       assert.equal((await booking(request(payload({ contact: `a${i}@example.com` }), headers))).status, 201)
     }
@@ -74,9 +74,9 @@ describe('booking rate limiting', () => {
 
   test('limits are per client: another address is unaffected', async () => {
     process.env.BOOKING_RATE_LIMIT = '1'
-    assert.equal((await booking(request(payload(), { 'x-real-ip': '203.0.113.7' }))).status, 201)
-    assert.equal((await booking(request(payload({ contact: 'b@example.com' }), { 'x-real-ip': '203.0.113.7' }))).status, 429)
-    assert.equal((await booking(request(payload({ contact: 'b@example.com' }), { 'x-real-ip': '203.0.113.8' }))).status, 201)
+    assert.equal((await booking(request(payload(), { 'x-forwarded-for': '203.0.113.7' }))).status, 201)
+    assert.equal((await booking(request(payload({ contact: 'b@example.com' }), { 'x-forwarded-for': '203.0.113.7' }))).status, 429)
+    assert.equal((await booking(request(payload({ contact: 'b@example.com' }), { 'x-forwarded-for': '203.0.113.8' }))).status, 201)
   })
 
   test('the window expires and the client may book again', () => {
@@ -90,7 +90,7 @@ describe('booking rate limiting', () => {
 
   test('rejected and invalid requests still count, and 429 happens before any parsing', async () => {
     process.env.BOOKING_RATE_LIMIT = '2'
-    const headers = { 'x-real-ip': '203.0.113.9' }
+    const headers = { 'x-forwarded-for': '203.0.113.9' }
     assert.equal((await booking(request('not json', headers))).status, 400)
     assert.equal((await booking(request({ name: 'x' }, headers))).status, 400)
     assert.equal((await booking(request('not json', headers))).status, 429)
@@ -122,9 +122,10 @@ describe('booking rate limiting', () => {
 })
 
 describe('trusted client address', () => {
-  test('uses single-value host headers and ignores garbage', () => {
-    assert.equal(clientIp(new Headers({ 'x-real-ip': '203.0.113.5' })), '203.0.113.5')
-    assert.equal(clientIp(new Headers({ 'x-real-ip': 'not-an-ip' })), null)
+  test('ignores spoofable single-value address headers', () => {
+    assert.equal(clientIp(new Headers({ 'x-real-ip': '203.0.113.5' })), null)
+    assert.equal(clientIp(new Headers({ 'cf-connecting-ip': '203.0.113.5' })), null)
+    assert.equal(clientIp(new Headers({ 'x-vercel-forwarded-for': '203.0.113.5' })), null)
     assert.equal(clientIp(new Headers()), null)
   })
 
@@ -146,8 +147,8 @@ describe('trusted client address', () => {
 
 describe('duplicate suppression', () => {
   test('an identical booking is acknowledged once and sent once', async () => {
-    const first = await booking(request(payload(), { 'x-real-ip': '203.0.113.20' }))
-    const second = await booking(request(payload({ name: ' ANNA ', contact: 'Anna@Example.com' }), { 'x-real-ip': '203.0.113.21' }))
+    const first = await booking(request(payload(), { 'x-forwarded-for': '203.0.113.20' }))
+    const second = await booking(request(payload({ name: ' ANNA ', contact: 'Anna@Example.com' }), { 'x-forwarded-for': '203.0.113.21' }))
     assert.equal(first.status, 201)
     assert.equal(second.status, 201)
     const firstBody = (await first.json()) as { bookingId: string }

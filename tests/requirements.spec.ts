@@ -125,13 +125,13 @@ test('blog index and all article routes expose canonical metadata and JSON-LD', 
   await page.goto(`${url}/blog`)
   await expect(page.locator('.blog-list article')).toHaveCount(4)
   await expect(page.locator('.blog-language-note')).toHaveText('Articles are published in French.')
-  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://hannachauvat.fr/blog')
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://paris-photographer.apps.grok.bot/blog')
   const slugs = ['ou-faire-seance-photo-paris', 'lumiere-normandie-portrait', 'seance-photo-couple-paris', 'mariage-intime-normandie']
   for (const slug of slugs) {
     await page.goto(`${url}/blog/${slug}`)
     await expect(page.locator('.blog-article h1')).not.toBeEmpty()
     await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /.+/)
-    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `https://hannachauvat.fr/blog/${slug}`)
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `https://paris-photographer.apps.grok.bot/blog/${slug}`)
     const json = JSON.parse(await page.locator('#page-jsonld').textContent() ?? '{}')
     expect(json['@type']).toBe('BlogPosting')
   }
@@ -147,6 +147,10 @@ test('legal pages show verified data without raw placeholders', async ({ page })
   await page.goto(`${url}/politique-confidentialite`)
   await expect(page.locator('main')).toContainText('Telegram')
   await expect(page.locator('main')).toContainText('localStorage')
+  const privacyMail = page.locator('main a[href="mailto:hannachauvat@gmail.com"]')
+  await expect(privacyMail).toHaveCount(1)
+  await expect(privacyMail).toHaveText('hannachauvat@gmail.com')
+  await expect(page.locator('footer a[href="mailto:hannachauvat@gmail.com"]')).toBeVisible()
 })
 
 for (const [width, height] of [[1920, 1080], [2560, 1440], [3840, 2160]] as const) {
@@ -157,7 +161,9 @@ for (const [width, height] of [[1920, 1080], [2560, 1440], [3840, 2160]] as cons
     expect(sizes.scroll).toBeLessThanOrEqual(sizes.client)
     const title = await page.locator('.hero h1').boundingBox()
     expect(title!.x + title!.width).toBeLessThanOrEqual(width)
-    expect(title!.width).toBeGreaterThan(width * 0.5)
+    const textWidth = await page.locator('.hero h1 span').evaluateAll((spans) => Math.max(...spans.map((span) => span.getBoundingClientRect().width)))
+    expect(textWidth).toBeGreaterThan(width * 0.12)
+    expect(textWidth).toBeLessThan(width * 0.7)
     await page.getByRole('button', { name: 'Book a shoot' }).first().click()
     const dialog = await page.getByRole('dialog').boundingBox()
     expect(dialog!.y).toBeGreaterThanOrEqual(0)
@@ -177,7 +183,97 @@ test('About uses the site CTA and shows the compact numbers block under geograph
   expect(facts!.y).toBeGreaterThanOrEqual(geo!.y + geo!.height - 1)
   expect(Math.abs(facts!.x - geo!.x)).toBeLessThan(2)
   const number = await page.locator('#about .about-facts dt').first().evaluate((node) => parseFloat(getComputedStyle(node).fontSize))
-  expect(number).toBeLessThanOrEqual(44)
+  expect(number).toBeGreaterThan(44)
+  expect(number).toBeLessThanOrEqual(56)
+})
+
+test('language switcher shows UA and RU while keeping uk/ru semantics', async ({ page }) => {
+  await page.goto(url)
+  await expect(page.getByRole('button', { name: 'Українська' }).first()).toHaveText('UA')
+  await expect(page.getByRole('button', { name: 'Русский' }).first()).toHaveText('RU')
+  await page.getByRole('button', { name: 'Українська' }).first().click()
+  await expect(page.locator('#work-title')).toHaveText('Зйомки')
+})
+
+test('hero captions stay above the Shoots label and About follows reportage tightly', async ({ page }) => {
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto(url)
+    const captions = page.locator('.hero .photo figcaption')
+    const shoots = page.locator('#work > .label')
+    const captionBottom = await captions.evaluateAll((nodes) => Math.max(...nodes.map((node) => node.getBoundingClientRect().bottom)))
+    const shootsTop = await shoots.evaluate((node) => node.getBoundingClientRect().top)
+    expect(captionBottom).toBeLessThanOrEqual(shootsTop + 1)
+    const gap = await page.evaluate(() => {
+      const reportage = document.querySelector('.shoot-reportage') ?? document.querySelector('.shoot-card:last-child')
+      const about = document.getElementById('about')
+      return about!.getBoundingClientRect().top - reportage!.getBoundingClientRect().bottom
+    })
+    expect(gap).toBeGreaterThanOrEqual(0)
+    expect(gap).toBeLessThan(120)
+  }
+})
+
+test('desktop series covers are accessible links into the viewer', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(url)
+  const cover = page.locator('.case-cover').first()
+  await expect(cover).toHaveAttribute('href', '#case/portrait')
+  await cover.click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+})
+
+test('booking uses WhatsApp first and keeps contact hints', async ({ page }) => {
+  await page.goto(url)
+  await page.getByRole('button', { name: 'Book a shoot' }).first().click()
+  const dialog = page.getByRole('dialog')
+  const methods = dialog.locator('.method-options button')
+  await expect(methods).toHaveText(['WhatsApp', 'Telegram', 'Email', 'Instagram'])
+  await expect(methods.first()).toHaveAttribute('aria-pressed', 'true')
+  await expect(dialog.locator('input[name="contact"]')).toHaveAttribute('placeholder', '+33 6 00 00 00 00')
+  await dialog.getByRole('button', { name: 'Telegram', exact: true }).click()
+  await expect(dialog.locator('input[name="contact"]')).toHaveAttribute('placeholder', '@username')
+  await expect(page.locator('footer a[href="mailto:hannachauvat@gmail.com"]')).toHaveCount(1)
+})
+
+test('shoot cards link to French service pages independently from booking', async ({ page }) => {
+  await page.goto(url)
+  const cards = page.locator('.shoot-card')
+  await expect(cards.nth(0).locator('a.shoot-page-link')).toHaveAttribute('href', '/portrait-individuel')
+  await expect(cards.nth(1).locator('a.shoot-page-link')).toHaveAttribute('href', '/photographe-couple-paris')
+  await expect(cards.nth(2).locator('a.shoot-page-link')).toHaveAttribute('href', '/photographe-famille')
+  await expect(cards.nth(3).locator('a.shoot-page-link')).toHaveAttribute('href', '/reportage-photo-evenementiel')
+  await cards.nth(0).locator('a.shoot-page-link').click()
+  await expect(page).toHaveURL(/\/portrait-individuel$/)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Séance photo de portrait individuel')
+})
+
+test('French service pages keep French titles when the UI language is English', async ({ page }) => {
+  await page.goto(`${url}/photographe-couple-paris`)
+  await page.getByRole('button', { name: 'English', exact: true }).click()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'fr')
+  await expect(page).toHaveTitle('Photographe de couple à Paris | Hanna Chauvat')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Séance photo de couple à Paris')
+  await expect(page.getByRole('link', { name: 'Voir toutes les séances' })).toHaveAttribute('href', '/#work')
+})
+
+test('reportage service page is quote-only and existing blog routes remain', async ({ page }) => {
+  await page.goto(`${url}/reportage-photo-evenementiel`)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Reportage photo pour vos événements')
+  await expect(page.locator('main')).toContainText('Sur devis')
+  await expect(page.locator('main')).not.toContainText('150€')
+  await page.goto(`${url}/blog/seance-photo-couple-paris`)
+  await expect(page.locator('.blog-article .label')).toHaveText('Guide de préparation')
+  await expect(page.getByRole('link', { name: 'Découvrir les formules et demander une séance de couple' })).toHaveAttribute('href', '/photographe-couple-paris')
+})
+
+test('service pages stay inside the viewport at 390px', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const route of ['/portrait-individuel', '/photographe-couple-paris', '/photographe-famille', '/reportage-photo-evenementiel']) {
+    await page.goto(`${url}${route}`)
+    const sizes = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }))
+    expect(sizes.scroll).toBeLessThanOrEqual(sizes.client)
+  }
 })
 
 test('Shoot cards share one left edge for heading, copy and prices', async ({ page }) => {

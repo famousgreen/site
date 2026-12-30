@@ -72,6 +72,8 @@ beforeEach(() => {
   process.env.TELEGRAM_WEBHOOK_RECHECK_MS = '600000'
   delete process.env.TELEGRAM_WEBHOOK_URL
   delete process.env.APP_PUBLIC_URL
+  delete process.env.SITE_ORIGIN
+  delete process.env.VITE_SITE_ORIGIN
 })
 
 afterEach(async () => {
@@ -198,6 +200,16 @@ describe('automatic webhook setup', () => {
     assert.equal(calls.length, 0)
   })
 
+  test('SITE_ORIGIN and the public Grok URL are not Telegram webhook fallbacks', async () => {
+    process.env.SITE_ORIGIN = 'https://paris-photographer.apps.grok.bot'
+    process.env.VITE_SITE_ORIGIN = 'https://paris-photographer.apps.grok.bot'
+    await ensureWebhook()
+    const body = (await health()).body as Record<string, any>
+    assert.equal(calls.length, 0)
+    assert.equal(body.webhook.url, null)
+    assert.equal(body.webhook.urlSource, 'none')
+  })
+
   test('rejects unverifiable origins: http, localhost, IPs, ports, credentials, internal names', async () => {
     for (const origin of ['http://photo.example.com', 'https://localhost', 'https://127.0.0.1', 'https://[::1]', 'https://10.0.0.5', 'https://photo.example.com:8443', 'https://user:pw@photo.example.com', 'https://intranet', 'https://svc.internal', 'not a url', '']) {
       await ensureWebhook({ origin })
@@ -242,8 +254,8 @@ describe('automatic webhook setup', () => {
     assert.equal(registered?.url, URL_EXPECTED)
   })
 
-  test('the shipped code contains no hardcoded external callback address', () => {
-    for (const file of ['server/core.ts', 'server/index.ts', 'server/guard.ts', '.env.example', 'README.md']) {
+  test('the shipped code contains no hardcoded Telegram webhook host', () => {
+    for (const file of ['server/core.ts', 'server/index.ts', 'server/guard.ts', 'api/booking.ts', 'api/health.ts', 'api/telegram/webhook.ts']) {
       assert.ok(!readFileSync(file, 'utf8').includes('apps.grok.bot'), file)
     }
     assert.ok(!existsSync('api/telegram/setup.ts'))

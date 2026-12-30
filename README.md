@@ -36,7 +36,7 @@ npm run dev
 
 ## Защита `/api/booking`
 
-Лимит `BOOKING_RATE_LIMIT` (8) заявок за окно `BOOKING_RATE_WINDOW_MS` (10 мин) на клиента; сверх лимита ответ `429` с общим текстом. Адрес клиента берётся из заголовков хоста (`x-vercel-forwarded-for`, `cf-connecting-ip`, `x-real-ip`) или справа из `x-forwarded-for` с учётом `TRUSTED_PROXY_HOPS`; значения не-IP игнорируются, запросы без адреса делят отдельный более широкий бакет. Хранилище в памяти ограничено по размеру (вытесняются самые старые записи) и по TTL, на serverless это best effort на каждый инстанс. Повторная одинаковая заявка в течение 10 минут подтверждается тем же `bookingId`, но в Telegram не отправляется. Скрытое поле-ловушка `website` и минимальное время заполнения (`BOOKING_MIN_FILL_MS`, 800 мс) тихо отбрасывают ботов, не мешая людям и скринридерам (поле вне экрана, `tabindex=-1`, `aria-hidden`). Для Node-сервера используется адрес сокета (за прокси лимит общий).
+Лимит `BOOKING_RATE_LIMIT` (8) заявок за окно `BOOKING_RATE_WINDOW_MS` (10 мин) на клиента; сверх лимита ответ `429` с общим текстом. Адрес клиента берётся справа из `x-forwarded-for` с учётом `TRUSTED_PROXY_HOPS` (одноразовые заголовки вроде `x-real-ip` не используются); значения не-IP игнорируются, запросы без адреса делят отдельный более широкий бакет. Хранилище в памяти ограничено по размеру (вытесняются самые старые записи) и по TTL, на serverless это best effort на каждый инстанс. Повторная одинаковая заявка в течение 10 минут подтверждается тем же `bookingId`, но в Telegram не отправляется. Скрытое поле-ловушка `website` и минимальное время заполнения (`BOOKING_MIN_FILL_MS`, 800 мс) тихо отбрасывают ботов, не мешая людям и скринридерам (поле вне экрана, `tabindex=-1`, `aria-hidden`). Для Node-сервера используется адрес сокета (за прокси лимит общий).
 
 ## Проверки и production preview
 
@@ -46,10 +46,27 @@ npm run typecheck
 npm run build
 npm run test:ui          # Playwright; поднимает dev server на 4173, если он не запущен
 npm run test:telegram    # mock-интеграция Telegram, без сети и секретов
+npm run test:server      # после build: HTML без JS, 404, sitemap, страницы услуг
 npm run preview
 ```
 
 Production preview также работает на `http://localhost:4173`.
+
+## Деплой
+
+Подробности: [`docs/deploy.md`](docs/deploy.md).
+
+Текущий публичный URL: `https://paris-photographer.apps.grok.bot`. `hannachauvat.fr` и `www` — NXDOMAIN, это не production.
+
+Внешний Node-хост (Render и аналоги):
+
+```bash
+npm ci --include=dev
+npm run build            # SITE_ORIGIN задаёт канонический хост sitemap/OG; по умолчанию URL Grok
+npm run preview          # NODE_ENV=production tsx server/index.ts, слушает 0.0.0.0:$PORT
+```
+
+Нужен Node 24 (Vite 8: `^20.19.0 || >=22.12.0`). `tsx` и `vite` остаются в runtime, они в `devDependencies`. Webhook Telegram: явно `APP_PUBLIC_URL` или `TELEGRAM_WEBHOOK_URL`; **не** брать из `SITE_ORIGIN` и **не** подставлять URL Grok. GitHub Pages не обслуживает форму. Конфиг боевого бота этим PR не меняется.
 
 ## Структура сайта
 
@@ -57,7 +74,7 @@ Hero → About (портрет, био, география, факты, публ
 
 ## Локализация
 
-FR, EN, УКР, РУС. Язык выбирается синхронно до первого рендера: сначала значение `localStorage["hc-lang"]` (ручной выбор), затем первый поддерживаемый язык из `navigator.languages` (fr, uk, ru), иначе EN. Переключатель всегда виден в шапке. Тексты Telegram-сообщений для фотографа остаются русскими, пользовательские данные не переводятся.
+FR, EN, UA, RU. Язык выбирается синхронно до первого рендера: сначала значение `localStorage["hc-lang"]` (ручной выбор), затем первый поддерживаемый язык из `navigator.languages` (fr, uk, ru), иначе EN. Переключатель всегда виден в шапке. Тексты Telegram-сообщений для фотографа остаются русскими, пользовательские данные не переводятся.
 
 ## Live-проверка Telegram
 

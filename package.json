@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
   "scripts": {
     "dev": "tsx server/index.ts",
     "build": "tsc -b && vite build && node scripts/prerender.mjs",
@@ -11,6 +14,7 @@
     "test:ui": "playwright test --reporter=line",
     "preview": "NODE_ENV=production tsx server/index.ts",
     "test:telegram": "tsx --test tests/telegram.integration.test.ts tests/api-handlers.test.ts tests/polling.test.ts tests/webhook-setup.test.ts tests/booking-guard.test.ts",
+    "test:server": "tsx --test tests/prerender.test.ts",
     "telegram:smoke": "tsx scripts/telegram-smoke.ts"
   },
   "dependencies": {

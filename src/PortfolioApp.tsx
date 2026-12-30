@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
+import type { FormEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import { ArrowRight, ArrowUpRight, Check, Menu, X } from 'lucide-react'
 import posts from './blog-posts.json'
 import { LANGS, dictionary, detectLanguage, saveLanguage } from './i18n'
 import type { Dict, Lang, ShootType } from './i18n'
-import { legalCompany } from './legal'
 import { About, Cases, StoryViewer } from './stories'
 import type { StoryId } from './stories'
+import { CONTACT_EMAIL, mailtoHref, isFrenchContentPath, serviceByPath, servicePathByShoot, siteContent, siteOrigin } from './site'
+import type { ServicePage as ServicePageData } from './site'
 import './App.css'
 
 const shootIds: ShootType[] = ['individual', 'couple', 'family', 'reportage']
 const minDate = new Date().toISOString().slice(0, 10)
-const canonicalOrigin = 'https://hannachauvat.fr'
+const canonicalOrigin = siteOrigin
 const blogUi: Record<Lang, { journal: string; heading: string; all: string; languageNote: string }> = {
   fr: { journal: 'Journal', heading: 'Notes sur la lumière, les lieux et les personnes.', all: 'Tous les articles', languageNote: 'Articles publiés en français.' },
   en: { journal: 'Journal', heading: 'Notes on light, places and people.', all: 'All articles', languageNote: 'Articles are published in French.' },
@@ -19,7 +20,15 @@ const blogUi: Record<Lang, { journal: string; heading: string; all: string; lang
   ru: { journal: 'Журнал', heading: 'Заметки о свете, местах и людях.', all: 'Все статьи', languageNote: 'Статьи опубликованы на французском.' },
 }
 
-const heroPhotos = ['hero-editorial', 'hero-intimate', 'hero-couple', 'hero-family']
+const heroPhotos = [
+  { name: 'hero-intimate', caption: 'Paris' },
+  { name: 'hero-editorial', caption: 'Paris' },
+  { name: 'hero-family', caption: 'Paris' },
+  { name: 'hero-couple', caption: 'Paris' },
+] as const
+const contactMethods = ['whatsapp', 'telegram', 'email', 'instagram'] as const
+type ContactMethod = (typeof contactMethods)[number]
+const methodNames: Record<ContactMethod, string> = { whatsapp: 'WhatsApp', telegram: 'Telegram', email: 'Email', instagram: 'Instagram' }
 const storyIds: StoryId[] = ['portrait', 'wedding', 'couple', 'family']
 const shootPhotos: Record<ShootType, string[]> = {
   individual: ['individual-city', 'individual-noir', 'individual-red', 'individual-light', 'individual-fountain'],
@@ -116,6 +125,7 @@ function Footer({ t }: { t: Dict }) {
     <footer>
       <strong>HANNA CHAUVAT</strong>
       <nav aria-label="Legal">
+        <a href={mailtoHref}>{CONTACT_EMAIL}</a>
         <a href="/blog">{t.nav.blog}</a>
         <a href="/mentions-legales">{t.footer.legal}</a>
         <a href="/politique-confidentialite">{t.footer.privacy}</a>
@@ -151,6 +161,7 @@ function ShootSection({ t, onBook }: { t: Dict; onBook: (shoot: ShootType) => vo
                     </div>
                   ))}
                 </div>
+                <a className="shoot-page-link" href={servicePathByShoot[id]}>{shoot.pageLink}</a>
                 <button className="primary-cta" type="button" onClick={() => onBook(id)}>{shoot.cta}<ArrowUpRight aria-hidden="true" /></button>
               </div>
             </article>
@@ -163,16 +174,30 @@ function ShootSection({ t, onBook }: { t: Dict; onBook: (shoot: ShootType) => vo
 
 function BookingModal({ t, lang, initialShoot, onClose }: { t: Dict; lang: Lang; initialShoot: ShootType; onClose: () => void }) {
   const [shootType, setShootType] = useState(initialShoot)
-  const [method, setMethod] = useState('instagram')
+  const [method, setMethod] = useState<ContactMethod>('whatsapp')
   const [status, setStatus] = useState<'idle' | 'sending' | 'success' | 'error'>('idle')
   const ref = useRef<HTMLElement>(null)
   const openedAt = useRef(0)
   useEffect(() => {
     openedAt.current = performance.now()
     const previous = document.activeElement as HTMLElement | null
+    const root = document.documentElement
+    const scrollY = window.scrollY
     document.body.classList.add('modal-open')
+    root.style.overflow = 'hidden'
+    document.body.style.position = 'fixed'
+    document.body.style.inset = `-${scrollY}px 0 0`
+    document.body.style.width = '100%'
     ref.current?.querySelector<HTMLInputElement>('input[name="name"]')?.focus()
-    return () => { document.body.classList.remove('modal-open'); previous?.focus() }
+    return () => {
+      document.body.classList.remove('modal-open')
+      root.style.overflow = ''
+      document.body.style.position = ''
+      document.body.style.inset = ''
+      document.body.style.width = ''
+      window.scrollTo(0, scrollY)
+      previous?.focus()
+    }
   }, [])
   const trap = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (event.key === 'Escape') onClose()
@@ -181,6 +206,11 @@ function BookingModal({ t, lang, initialShoot, onClose }: { t: Dict; lang: Lang;
     if (!nodes.length) return
     if (event.shiftKey && document.activeElement === nodes[0]) { event.preventDefault(); nodes.at(-1)?.focus() }
     if (!event.shiftKey && document.activeElement === nodes.at(-1)) { event.preventDefault(); nodes[0].focus() }
+  }
+  const openDatePicker = (event: ReactMouseEvent<HTMLLabelElement>) => {
+    const input = event.currentTarget.querySelector<HTMLInputElement>('input[type="date"]')
+    if (!input) return
+    try { input.showPicker() } catch { input.focus() }
   }
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -192,6 +222,7 @@ function BookingModal({ t, lang, initialShoot, onClose }: { t: Dict; lang: Lang;
       setStatus('success')
     } catch { setStatus('error') }
   }
+  const methodLabel = methodNames[method]
   if (status === 'success') return (
     <div className="booking-overlay"><section ref={ref} className="booking-modal booking-success" role="dialog" aria-modal="true" lang={lang} onKeyDown={trap}>
       <Check aria-hidden="true" /><p>{t.modal.successEyebrow}</p><h2>{t.modal.successTitle}</h2><button type="button" onClick={onClose}>{t.modal.back}</button>
@@ -200,18 +231,27 @@ function BookingModal({ t, lang, initialShoot, onClose }: { t: Dict; lang: Lang;
   return (
     <div className="booking-overlay" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <section ref={ref} className="booking-modal" role="dialog" aria-modal="true" aria-labelledby="booking-title" lang={lang} onKeyDown={trap}>
-        <button className="modal-close" type="button" onClick={onClose} aria-label={t.modal.close}><X aria-hidden="true" /></button>
-        <div className="modal-heading"><p>{t.modal.eyebrow}</p><h2 id="booking-title">{t.modal.title}</h2><span>{t.modal.subtitle}</span></div>
-        <form onSubmit={submit}>
-          <label><span>{t.modal.name} *</span><input name="name" required minLength={2} maxLength={80} autoComplete="name" placeholder={t.modal.namePh} /></label>
-          <fieldset><legend>{t.modal.type}</legend><div className="shoot-options">{shootIds.map((id) => <button type="button" key={id} aria-pressed={shootType === id} className={shootType === id ? 'selected' : ''} onClick={() => setShootType(id)}>{t.shoots[id].name}</button>)}</div></fieldset>
-          <fieldset><legend>{t.modal.reply}</legend><div className="method-options">{['instagram', 'email', 'telegram', 'whatsapp'].map((id) => <button type="button" key={id} aria-pressed={method === id} className={method === id ? 'selected' : ''} onClick={() => setMethod(id)}>{id[0].toUpperCase() + id.slice(1)}</button>)}</div></fieldset>
-          <label><span>{method[0].toUpperCase() + method.slice(1)} *</span><input name="contact" required maxLength={160} type={method === 'email' ? 'email' : 'text'} /></label>
-          <label><span>{t.modal.date} *</span><input name="date" required type="date" min={minDate} /></label>
-          <div className="hp-field" aria-hidden="true"><label>Website<input name="website" type="text" tabIndex={-1} autoComplete="off" /></label></div>
-          <label className="consent"><input name="consent" type="checkbox" required /><span>{t.modal.consent} <a href="/politique-confidentialite" target="_blank">{t.modal.privacy}</a></span></label>
-          {status === 'error' && <p className="form-error" role="alert">{t.modal.error}</p>}
-          <button className="submit-booking" type="submit" disabled={status === 'sending'}>{status === 'sending' ? t.modal.sending : t.modal.send}<ArrowRight aria-hidden="true" /></button>
+        <header className="booking-shell">
+          <button className="modal-close" type="button" onClick={onClose} aria-label={t.modal.close}><X aria-hidden="true" /></button>
+          <div className="modal-heading"><p>{t.modal.eyebrow}</p><h2 id="booking-title">{t.modal.title}</h2><span>{t.modal.subtitle}</span></div>
+        </header>
+        <form className="booking-form" onSubmit={submit}>
+          <div className="booking-body">
+            <label><span>{t.modal.name} *</span><input name="name" required minLength={2} maxLength={80} autoComplete="name" placeholder={t.modal.namePh} /></label>
+            <fieldset><legend>{t.modal.type}</legend><div className="shoot-options">{shootIds.map((id) => <button type="button" key={id} aria-pressed={shootType === id} className={shootType === id ? 'selected' : ''} onClick={() => setShootType(id)}>{t.shoots[id].name}</button>)}</div></fieldset>
+            <fieldset><legend>{t.modal.reply}</legend><div className="method-options">{contactMethods.map((id) => <button type="button" key={id} aria-pressed={method === id} className={method === id ? 'selected' : ''} onClick={() => setMethod(id)}>{methodNames[id]}</button>)}</div></fieldset>
+            <label><span>{methodLabel} *</span><input name="contact" required maxLength={160} type={method === 'email' ? 'email' : 'text'} inputMode={method === 'whatsapp' ? 'tel' : method === 'email' ? 'email' : 'text'} autoComplete={method === 'email' ? 'email' : 'off'} placeholder={t.modal.contactPh[method]} /></label>
+            <label className="date-row" onClick={openDatePicker}>
+              <span>{t.modal.date} *</span>
+              <input name="date" required type="date" min={minDate} />
+            </label>
+            <div className="hp-field" aria-hidden="true"><label>Website<input name="website" type="text" tabIndex={-1} autoComplete="off" /></label></div>
+            <label className="consent"><input name="consent" type="checkbox" required /><span>{t.modal.consent} <a href="/politique-confidentialite" target="_blank">{t.modal.privacy}</a></span></label>
+            {status === 'error' && <p className="form-error" role="alert">{t.modal.error}</p>}
+          </div>
+          <div className="booking-footer">
+            <button className="submit-booking" type="submit" disabled={status === 'sending'}>{status === 'sending' ? t.modal.sending : t.modal.send}<ArrowRight aria-hidden="true" /></button>
+          </div>
         </form>
       </section>
     </div>
@@ -251,7 +291,7 @@ function Portfolio({ t, lang, onLang }: { t: Dict; lang: Lang; onLang: (lang: La
           <h1 aria-label="Hanna Chauvat"><span>HANNA</span><span>CHAUVAT</span></h1>
           <div className="hero-stage">
             <div className="hero-intro"><h2>{t.hero.manifest}</h2><button className="primary-cta" type="button" onClick={() => open()}>{t.hero.cta}<ArrowUpRight aria-hidden="true" /></button></div>
-            <div className="photo-grid">{heroPhotos.map((name, index) => <figure className={`photo photo-${index + 1}`} key={name}><Picture name={name} alt={t.hero.alts[index]} loading={index < 2 ? 'eager' : 'lazy'} /><figcaption>0{index + 1} / 04</figcaption></figure>)}</div>
+            <div className="photo-grid">{heroPhotos.map((photo, index) => <figure className={`photo photo-${index + 1}`} key={photo.name}><Picture name={photo.name} alt={t.hero.alts[index]} loading={index < 2 ? 'eager' : 'lazy'} /><figcaption><span className="photo-n">{String(index + 1).padStart(2, '0')} / 04</span> {photo.caption}</figcaption></figure>)}</div>
           </div>
         </section>
         <ShootSection t={t} onBook={open} />
@@ -262,6 +302,61 @@ function Portfolio({ t, lang, onLang }: { t: Dict; lang: Lang; onLang: (lang: La
       <Footer t={t} />
       {activeStory && <StoryViewer lang={lang} activeId={activeStory} onClose={closeStory} onNavigate={navigateStory} onBook={() => { closeStory(); open() }} />}
       {booking && <BookingModal t={t} lang={lang} initialShoot={booking} onClose={() => setBooking(null)} />}
+    </div>
+  )
+}
+
+function MailText({ text }: { text: string }) {
+  if (!text.includes(CONTACT_EMAIL)) return text
+  const [before, after] = text.split(CONTACT_EMAIL)
+  return <>{before}<a href={mailtoHref}>{CONTACT_EMAIL}</a>{after}</>
+}
+
+function ShootPackages({ shootId }: { shootId: ShootType }) {
+  const shoot = dictionary.fr.shoots[shootId]
+  return (
+    <div className="packages">
+      {shoot.packages.map((item) => (
+        <div className="package" key={`${item.duration}-${item.price}`}>
+          <strong>{item.price}</strong><span>{item.duration}</span><small>{item.photos}</small>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function ServicePage({ page, t, lang, onLang }: { page: ServicePageData; t: Dict; lang: Lang; onLang: (lang: Lang) => void }) {
+  const [booking, setBooking] = useState(() => window.location.hash === '#reserver')
+  return (
+    <div className="portfolio subpage" lang="fr">
+      <Header t={t} lang={lang} onLang={onLang} onBook={() => setBooking(true)} />
+      <main>
+        <Seo title={page.title} description={page.description} path={page.path} />
+        <article className="service-page">
+          <p className="label">Séance</p>
+          <h1>{page.h1}</h1>
+          {page.photo && <figure className="service-photo"><Picture name={page.photo} alt={page.photoAlt} /><figcaption>{page.photoAlt}</figcaption></figure>}
+          <p className="article-intro">{page.intro}</p>
+          <section>
+            <h2>{page.sectionTitle}</h2>
+            <p>{page.sectionBody}</p>
+            {page.regionNote && <p>{page.regionNote}</p>}
+            {page.quoteOnly ? (
+              <div className="packages"><div className="package"><strong>Sur devis</strong><span>Présence et usage à définir</span><small>Sans tarif minimum publié</small></div></div>
+            ) : (
+              <ShootPackages shootId={page.id as ShootType} />
+            )}
+            {page.quotePrep && <p>{page.quotePrep}</p>}
+            <a className="primary-cta" href="#reserver" onClick={(event) => { event.preventDefault(); setBooking(true) }}>{page.cta}<ArrowUpRight aria-hidden="true" /></a>
+          </section>
+          <nav className="service-links" aria-label="À lire">
+            <a href="/#work">Voir toutes les séances</a>
+            {page.links.map((link) => <a key={link.href} href={link.href}>{link.label}</a>)}
+          </nav>
+        </article>
+      </main>
+      <Footer t={t} />
+      {booking && <BookingModal t={t} lang={lang} initialShoot={page.id as ShootType} onClose={() => setBooking(false)} />}
     </div>
   )
 }
@@ -290,33 +385,38 @@ function BlogArticle({ slug, t, lang, onLang }: { slug: string; t: Dict; lang: L
   return (
     <BlogShell t={t} lang={lang} onLang={onLang}>
       <Seo title={`${post.title} | Hanna Chauvat`} description={post.description} path={`/blog/${post.slug}`} article={jsonLd} />
-      <article className="blog-article"><a href="/blog">← {blogUi[lang].all}</a><p className="label">{post.keyword}</p><h1>{post.title}</h1><time dateTime={post.date}>{new Date(post.date).toLocaleDateString('fr-FR')}</time><p className="article-intro">{post.intro}</p>{post.sections.map((section) => <section key={section.heading}><h2>{section.heading}</h2><p>{section.body}</p></section>)}</article>
+      <article className="blog-article" lang="fr">
+        <a href="/blog">← {blogUi[lang].all}</a>
+        <p className="label">{post.keyword}</p>
+        <h1>{post.title}</h1>
+        <time dateTime={post.date}>{new Date(post.date).toLocaleDateString('fr-FR')}</time>
+        <p className="article-intro">{post.intro}</p>
+        {post.sections.map((section) => <section key={section.heading}><h2>{section.heading}</h2><p>{section.body}</p></section>)}
+        {post.links?.length ? (
+          <nav className="service-links" aria-label="À lire">
+            {post.links.map((link) => <a key={link.href} href={link.href}>{link.label}</a>)}
+          </nav>
+        ) : null}
+      </article>
     </BlogShell>
   )
 }
 
 function LegalPage({ privacy, t, lang, onLang }: { privacy: boolean; t: Dict; lang: Lang; onLang: (lang: Lang) => void }) {
-  const title = privacy ? 'Politique de confidentialité' : 'Mentions légales'
+  const copy = privacy ? siteContent.legal.privacy : siteContent.legal.mentions
+  const path = privacy ? '/politique-confidentialite' : '/mentions-legales'
   return (
     <BlogShell t={t} lang={lang} onLang={onLang}>
-      <Seo title={`${title} | Hanna Chauvat`} description={`${title} du site photographique Hanna Chauvat.`} path={privacy ? '/politique-confidentialite' : '/mentions-legales'} />
-      <article className="legal-page">
-        <p className="label">Informations vérifiées</p><h1>{title}</h1>
-        {privacy ? (
-          <>
-            <section><h2>Responsable du traitement</h2><p>{legalCompany.legalName}, {legalCompany.status}. Les coordonnées complètes de contact seront ajoutées après confirmation. Aucune donnée non vérifiée n’est publiée.</p></section>
-            <section><h2>Demandes de séance</h2><p>Le formulaire traite le nom, le moyen de contact, le type de séance et la date souhaitée afin de répondre à la demande, vérifier les disponibilités et préparer un devis. La base légale est l’exécution de mesures précontractuelles prises à votre demande.</p></section>
-            <section><h2>Destinataires et Telegram</h2><p>Les données saisies sont accessibles à Hanna KURAKOVA. Le formulaire transmet aussi ces informations à Telegram, utilisé comme destinataire technique des demandes. Telegram applique sa propre politique de confidentialité et peut impliquer des traitements hors de l’Espace économique européen.</p></section>
-            <section><h2>Durée et droits</h2><p>Sans contrat, les données sont supprimées au plus tard un an après le dernier échange. Vous pouvez demander l’accès, la rectification, l’effacement ou la limitation de vos données. Les coordonnées d’exercice des droits seront publiées après confirmation. Une réclamation peut être adressée à la CNIL.</p></section>
-            <section><h2>Stockage local</h2><p>Le site n’utilise aucun cookie publicitaire ni outil de mesure d’audience. Le choix de langue est mémorisé dans localStorage. Ce stockage est nécessaire pour conserver la préférence demandée et ne suit pas la navigation sur d’autres sites.</p></section>
-          </>
-        ) : (
-          <>
-            <section><h2>Données d’entreprise vérifiées</h2><p>{legalCompany.legalName}, {legalCompany.status}. SIREN {legalCompany.siren}. SIRET {legalCompany.siret}. {legalCompany.ape}. Immatriculée au {legalCompany.registry}. {legalCompany.rcs}.</p></section>
-            <section><h2>Attribution au site</h2><p>Le lien juridique entre le nom éditorial « Hanna Chauvat » et Hanna KURAKOVA n’est pas encore confirmé. Ces données ne sont donc pas présentées comme l’identité définitive de l’éditeur ou de la directrice de publication de ce site.</p></section>
-            <section><h2>Coordonnées et hébergement</h2><p>L’adresse complète autorisée, les contacts professionnels, la directrice de publication et l’identité complète de l’hébergeur sont en cours de confirmation. Ils ne sont pas affichés tant que leur exactitude et leur publication ne sont pas validées.</p></section>
-          </>
-        )}
+      <Seo title={copy.title} description={copy.description} path={path} />
+      <article className="legal-page" lang="fr">
+        <p className="label">Informations vérifiées</p>
+        <h1>{copy.h1}</h1>
+        {copy.sections.map((section) => (
+          <section key={section.heading}>
+            <h2>{section.heading}</h2>
+            <p><MailText text={section.body} /></p>
+          </section>
+        ))}
       </article>
     </BlogShell>
   )
@@ -330,12 +430,16 @@ export default function PortfolioApp() {
   const [lang, setLang] = useState<Lang>(detectLanguage)
   const t = dictionary[lang]
   const onLang = (next: Lang) => { saveLanguage(next); setLang(next) }
-  useEffect(() => { document.documentElement.lang = lang }, [lang])
   const path = window.location.pathname.replace(/\/+$/, '') || '/'
+  useEffect(() => {
+    if (!isFrenchContentPath(path)) document.documentElement.lang = lang
+  }, [lang, path])
   if (path === '/blog') return <BlogIndex t={t} lang={lang} onLang={onLang} />
   if (path.startsWith('/blog/')) return <BlogArticle slug={path.slice('/blog/'.length)} t={t} lang={lang} onLang={onLang} />
   if (path === '/mentions-legales') return <LegalPage privacy={false} t={t} lang={lang} onLang={onLang} />
   if (path === '/politique-confidentialite') return <LegalPage privacy t={t} lang={lang} onLang={onLang} />
+  const service = serviceByPath[path]
+  if (service) return <ServicePage page={service} t={t} lang={lang} onLang={onLang} />
   if (path !== '/') return <NotFound t={t} lang={lang} onLang={onLang} />
   return <Portfolio t={t} lang={lang} onLang={onLang} />
 }
