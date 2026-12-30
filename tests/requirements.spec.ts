@@ -257,11 +257,18 @@ test('French service pages keep French titles when the UI language is English', 
   await expect(page.getByRole('link', { name: 'Voir toutes les séances' })).toHaveAttribute('href', '/#work')
 })
 
-test('reportage service page is quote-only and existing blog routes remain', async ({ page }) => {
+test('reportage keeps 150€ with event scope by quote on home and the service page', async ({ page }) => {
+  await page.goto(url)
+  const homeCard = page.locator('.shoot-reportage')
+  await expect(homeCard).toContainText('150€')
+  await expect(homeCard).toContainText('Scope defined for the event')
+  await page.getByRole('button', { name: 'Français', exact: true }).click()
+  await expect(homeCard).toContainText('Sur devis selon l’événement')
   await page.goto(`${url}/reportage-photo-evenementiel`)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Reportage photo pour vos événements')
-  await expect(page.locator('main')).toContainText('Sur devis')
-  await expect(page.locator('main')).not.toContainText('150€')
+  await expect(page.locator('.service-page .package')).toContainText('150€')
+  await expect(page.locator('.service-page .package')).toContainText('Offre commerciale')
+  await expect(page.locator('.service-page .package')).toContainText('Sur devis selon l’événement')
   await page.goto(`${url}/blog/seance-photo-couple-paris`)
   await expect(page.locator('.blog-article .label')).toHaveText('Guide de préparation')
   await expect(page.getByRole('link', { name: 'Découvrir les formules et demander une séance de couple' })).toHaveAttribute('href', '/photographe-couple-paris')

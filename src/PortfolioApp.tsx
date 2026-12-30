@@ -341,11 +341,7 @@ function ServicePage({ page, t, lang, onLang }: { page: ServicePageData; t: Dict
             <h2>{page.sectionTitle}</h2>
             <p>{page.sectionBody}</p>
             {page.regionNote && <p>{page.regionNote}</p>}
-            {page.quoteOnly ? (
-              <div className="packages"><div className="package"><strong>Sur devis</strong><span>Présence et usage à définir</span><small>Sans tarif minimum publié</small></div></div>
-            ) : (
-              <ShootPackages shootId={page.id as ShootType} />
-            )}
+            <ShootPackages shootId={page.id as ShootType} />
             {page.quotePrep && <p>{page.quotePrep}</p>}
             <a className="primary-cta" href="#reserver" onClick={(event) => { event.preventDefault(); setBooking(true) }}>{page.cta}<ArrowUpRight aria-hidden="true" /></a>
           </section>

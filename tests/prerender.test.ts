@@ -88,8 +88,9 @@ test('service pages have unique French titles, packages and no locale overwrite 
 
   const reportage = await (await get('/reportage-photo-evenementiel')).text()
   assert.match(reportage, /Reportage photo événementiel/)
-  assert.match(reportage, /Sur devis/)
-  assert.doesNotMatch(reportage, /150€/)
+  assert.match(reportage, /150€/)
+  assert.match(reportage, /Sur devis selon l’événement/)
+  assert.doesNotMatch(reportage, /Sans tarif minimum publié/)
 })
 
 test('existing blog, legal and couple-guide routes stay reachable', async () => {

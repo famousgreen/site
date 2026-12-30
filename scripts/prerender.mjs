@@ -22,6 +22,7 @@ const packages = {
     { duration: '1 heure', photos: '40 photos retouchées', price: '255€' },
   ],
   family: [{ duration: 'À partir de 1 heure', photos: '50 photos retouchées', price: '310€' }],
+  reportage: [{ duration: 'Offre commerciale', photos: 'Sur devis selon l’événement', price: '150€' }],
 }
 
 const footer = `<footer><strong>HANNA CHAUVAT</strong><nav aria-label="Legal"><a href="mailto:${email}">${email}</a><a href="/blog">Blog</a><a href="/mentions-legales">Mentions légales</a><a href="/politique-confidentialite">Politique de confidentialité</a></nav></footer>`
@@ -60,9 +61,7 @@ await render({
 })
 
 for (const page of content.services) {
-  const offer = page.quoteOnly
-    ? '<div class="packages"><div class="package"><strong>Sur devis</strong><span>Présence et usage à définir</span><small>Sans tarif minimum publié</small></div></div>'
-    : `<div class="packages">${packages[page.id].map((item) => `<div class="package"><strong>${escape(item.price)}</strong><span>${escape(item.duration)}</span><small>${escape(item.photos)}</small></div>`).join('')}</div>`
+  const offer = `<div class="packages">${packages[page.id].map((item) => `<div class="package"><strong>${escape(item.price)}</strong><span>${escape(item.duration)}</span><small>${escape(item.photos)}</small></div>`).join('')}</div>`
   const photo = page.photo
     ? `<figure class="service-photo"><img src="/images/hanna/${page.photo}.jpg" alt="${escape(page.photoAlt)}" /><figcaption>${escape(page.photoAlt)}</figcaption></figure>`
     : ''

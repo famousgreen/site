@@ -23,7 +23,6 @@
       "cta": "Parler de mon portrait",
       "photo": "individual-city",
       "photoAlt": "Portrait en extérieur, promenade photographique",
-      "quoteOnly": false,
       "regionNote": "",
       "quotePrep": "",
       "links": [
@@ -43,7 +42,6 @@
       "cta": "Demander une séance à deux",
       "photo": "couple-eiffel",
       "photoAlt": "Séance photo de couple en extérieur",
-      "quoteOnly": false,
       "regionNote": "Vous envisagez la Normandie ? Indiquez-moi le lieu et la date souhaités dans votre demande.",
       "quotePrep": "",
       "links": [
@@ -62,7 +60,6 @@
       "cta": "Préparer une séance en famille",
       "photo": "family-walk",
       "photoAlt": "Séance photo de famille en promenade",
-      "quoteOnly": false,
       "regionNote": "",
       "quotePrep": "",
       "links": [
@@ -81,7 +78,6 @@
       "cta": "Demander un devis reportage",
       "photo": "",
       "photoAlt": "",
-      "quoteOnly": true,
       "regionNote": "",
       "quotePrep": "Le formulaire actuel recueille le nom, le type de séance, le contact et la date. Préparez le lieu et le programme pour la réponse ; ces précisions ne sont pas encore des champs du formulaire.",
       "links": [
