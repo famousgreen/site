@@ -14,6 +14,17 @@ export default defineConfig({
   define: {
     'import.meta.env.VITE_SITE_ORIGIN': JSON.stringify(siteOrigin),
   },
+  build: {
+    rolldownOptions: {
+      input: {
+        portfolio: path.resolve(__dirname, 'index.html'),
+        ...(process.env.GITHUB_PAGES === 'true' ? {} : {
+          fleurs: path.resolve(__dirname, 'fleurs/index.html'),
+          atelier: path.resolve(__dirname, 'adminsssss/index.html'),
+        }),
+      },
+    },
+  },
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {

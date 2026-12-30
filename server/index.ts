@@ -2,6 +2,7 @@ import 'dotenv/config'
 import { createServer } from 'node:http'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createBooking, ensurePolling, ensureWebhook, health, processWebhook } from './core.js'
+import { createShopHandler } from './shop.js'
 import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import path from 'node:path'
@@ -13,6 +14,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(__dirname, '..')
 const dist = path.join(root, 'dist')
 const port = Number(process.env.PORT ?? 4173)
+const shopStorePath = path.resolve(process.env.SHOP_STORE_PATH || path.join(root, '.shop-data.local/shop.json'))
 
 const readBody = async (request: IncomingMessage): Promise<string> => {
   const chunks: Buffer[] = []
@@ -104,13 +106,33 @@ const serveStatic = async (request: IncomingMessage, response: ServerResponse) =
 }
 
 const start = async () => {
+  for (const publicDirectory of [dist, path.join(root, 'public')]) {
+    if (shopStorePath === publicDirectory || shopStorePath.startsWith(`${publicDirectory}${path.sep}`)) {
+      throw new Error('SHOP_STORE_PATH must be outside public and build output directories')
+    }
+  }
   const isProduction = process.env.NODE_ENV === 'production'
   const vite = isProduction
     ? null
-    : await createViteServer({ root, server: { middlewareMode: true }, appType: 'spa' })
+    : await createViteServer({
+      root,
+      appType: 'spa',
+      server: {
+        middlewareMode: true,
+        ws: process.env.NODE_ENV === 'test' ? false : undefined,
+        fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.shop-data.local/**', shopStorePath, `${shopStorePath}.*.tmp`] },
+      },
+    })
+  const shop = createShopHandler({ storePath: shopStorePath })
 
   const handle = async (request: IncomingMessage, response: ServerResponse) => {
     const pathname = new URL(request.url ?? '/', 'http://localhost').pathname
+    const shopPath = pathname.replace(/\/$/, '')
+    if (shopPath === '/adminsssss' || shopPath === '/adminsssss/index.html') {
+      response.setHeader('X-Robots-Tag', 'noindex, nofollow')
+      response.setHeader('Cache-Control', 'no-store')
+    }
+    if (await shop(request, response)) return
 
     if (request.method === 'POST' && pathname === '/api/booking') {
       const result = await createBooking(await readBody(request), { ip: request.socket.remoteAddress ?? null })
@@ -132,6 +154,7 @@ const start = async () => {
     }
 
     if (vite) {
+      if (shopPath === '/fleurs' || shopPath === '/adminsssss') request.url = `${shopPath}/index.html`
       vite.middlewares(request, response, () => sendJson(response, 404, { error: 'Not found' }))
       return
     }

@@ -19,5 +19,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["vite.config.ts", "playwright.config.ts", "server", "api", "scripts", "tests/telegram.integration.test.ts", "tests/api-handlers.test.ts", "tests/polling.test.ts", "tests/webhook-setup.test.ts", "tests/booking-guard.test.ts", "tests/prerender.test.ts"]
+  "include": ["vite.config.ts", "playwright.config.ts", "playwright.shop.config.ts", "server", "api", "scripts", "tests/telegram.integration.test.ts", "tests/api-handlers.test.ts", "tests/polling.test.ts", "tests/webhook-setup.test.ts", "tests/booking-guard.test.ts", "tests/prerender.test.ts", "tests/shop-api.test.ts"]
 }

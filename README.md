@@ -93,3 +93,22 @@ npm run telegram:smoke -- --webhook-info
 ## Основа и дизайн-процесс
 
 Проект сохраняет React, Vite и TypeScript-основу шаблона [di-sukharev/vibe](https://github.com/di-sukharev/vibe). Для дизайн-аудита использованы принципы [Unslop](https://github.com/heydamir/unslop) Damir Sokolovsky (`CC BY 4.0`) без установки или запуска стороннего кода. Behance-референсы использованы только как визуальные ориентиры, без копирования.
+
+## Tige — boutique de fleurs
+
+Lancer `npm ci` puis `npm run dev`. La boutique est à `http://localhost:4173/fleurs`, l’atelier à `http://localhost:4173/adminsssss`. Le portfolio reste à `/`. En mode développement, les commandes de démonstration sont enregistrées mais ne déclenchent ni paiement ni livraison. Pour ouvrir l’atelier, ajouter dans le `.env` local un `SHOP_ADMIN_CREDENTIAL` aléatoire d’au moins 32 caractères. Le chemin de l’atelier n’est pas un mécanisme d’authentification : chaque lecture et mutation d’administration nécessite une session administrateur.
+
+```bash
+npx playwright install chromium
+npm run test:shop
+npm run test:shop:ui
+npm run build
+```
+
+Le mode statique GitHub Pages reste réservé au portfolio. Pour la boutique, utiliser le serveur Node (`npm run preview` après le build), une origine HTTPS explicite dans `SHOP_PUBLIC_ORIGIN` et un `SHOP_STORE_PATH` privé et persistant. Le stockage actuel est atomique mais prévu pour **un seul processus** ; avant plusieurs réplicas, migrer vers une base partagée et prévoir sauvegardes, règles de conservation et suivi des incidents. La vente est désactivée en production tant qu’aucun mode valide n’est configuré.
+
+- **Stripe.** Renseigner les deux variables `SHOP_STRIPE_*` et configurer le webhook `/api/shop/stripe/webhook` pour les événements `checkout.session.completed`, `checkout.session.expired`, `checkout.session.async_payment_succeeded` et `checkout.session.async_payment_failed`. Le serveur fixe les prix et les quantités, puis vérifie la signature, le montant, la devise et l’identifiant du paiement avant de confirmer la commande. Tester dans le bac à sable Stripe avant d’activer des paiements réels ; les tests du dépôt simulent Stripe.
+- **Telegram.** Créer un nouveau jeton pour un bot dédié. Ne jamais réutiliser un secret transmis dans une conversation. Renseigner le bot, le chat, le secret et les IDs opérateurs `SHOP_TELEGRAM_*`. Configurer côté Telegram le webhook `/api/shop/telegram/webhook` avec `secret_token` et `allowed_updates: ["callback_query"]`. L’action confirmée supprime le message Telegram, pas la commande. Les tests simulent l’API du bot et la confirmation de suppression ; aucun webhook réel n’est configuré par la boutique.
+- **Comptes et rappels.** Le compte par mot de passe, l’historique, la fidélité après livraison et le fichier calendrier `.ics` fonctionnent localement. Un rappel e-mail est une préférence stockée, pas un e-mail envoyé. Pour l’activer, il reste à mettre en place l’expéditeur vérifié, la vérification d’adresse et une tâche périodique avec journal d’envoi pour éviter les doublons. Google et Sign in with Apple sont des choix d’interface désactivés ; ils nécessitent d’enregistrer des clients OAuth côté fournisseur, puis d’implémenter leurs callbacks, la vérification OIDC et la liaison de comptes. Les abonnements enregistrent une intention uniquement, sans échéancier ni facturation récurrente.
+
+Le projet Vibe de Dima Sukharev a été inspecté. Tige reprend la séparation vitrine/API et la configuration serveur explicite dans le dépôt existant ; le bootstrap Bun/PostgreSQL/Expo n’a pas été exécuté, car il remplace la structure du portfolio. La boutique reprend de Matale le format de carte à grande photo et du travail d’Unslop la hiérarchie éditoriale ; les photos sous licence sont documentées dans [`docs/shop-image-credits.md`](docs/shop-image-credits.md).
