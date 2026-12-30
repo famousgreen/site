@@ -167,9 +167,16 @@ h1, h2, h3, p, figure { margin: 0; }
 .tige-bouquet-facts span { border-radius: 50px; background: var(--lilac); color: var(--accent); padding: 5px 10px; font-size: 11px; }
 .tige-bouquet-delivery { display: flex; align-items: center; gap: 7px; padding: 9px 10px; border-radius: 12px; background: var(--green); margin-block: 13px; font-size: 12px; }
 .tige-bouquet-delivery svg { flex: none; color: var(--accent); }
-.tige-bouquet-extras { border: 0; padding: 0; margin: 14px 0; min-width: 0; }
-.tige-bouquet-extras legend { margin-bottom: 7px; font-weight: 750; padding: 0; }
-.tige-bouquet-extras label { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); padding-block: 4px; min-height: 48px; cursor: pointer; font-size: 12px; }
+.tige-bouquet-sizes, .tige-bouquet-extras { border: 0; padding: 0; margin: 16px 0; min-width: 0; }
+.tige-bouquet-sizes legend, .tige-bouquet-extras legend { margin-bottom: 6px; font-weight: 750; padding: 0; }
+.tige-bouquet-sizes > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)); gap: 7px; }
+.tige-bouquet-sizes label { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 5px; padding: 7px 8px; min-width: 0; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); cursor: pointer; font-size: 12px; }
+.tige-bouquet-sizes label:has(:checked), .tige-bouquet-extras label[data-selected="true"] { border-color: var(--accent); background: var(--green); }
+.tige-bouquet-sizes input, .tige-bouquet-extras input { margin: 0; accent-color: var(--accent); }
+.tige-bouquet-sizes small, .tige-bouquet-extras small { display: block; color: var(--soft); font-size: 11px; }
+.tige-bouquet-extras label { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); margin-top: 6px; padding: 5px 8px; min-height: 51px; cursor: pointer; font-size: 12px; }
+.tige-bouquet-sizes label:has(:disabled), .tige-bouquet-extras label:has(:disabled) { cursor: default; }
+.tige-bouquet-extras label > strong { white-space: nowrap; }
 .tige-bouquet-extras img { object-fit: cover; border-radius: 8px; }
 .tige-bouquet-extras input { width: 17px; height: 17px; accent-color: var(--accent); }
 .tige-card-writer { margin-block: 12px; }
@@ -194,6 +201,14 @@ h1, h2, h3, p, figure { margin: 0; }
 .tige-qty button { display: grid; place-items: center; background: transparent; border: 1px solid var(--line); border-radius: 100%; width: 35px; height: 35px; }
 .tige-qty button:hover:not(:disabled) { background: var(--green); }
 .tige-qty span { min-width: 2ch; text-align: center; }
+.tige-line-remove { display: flex; align-items: center; gap: 4px; padding: 2px 0; min-height: 26px; border: none; background: transparent; color: var(--red); text-decoration: underline; font-size: 11px; }
+.tige-unavailable-thumb { width: 47px; height: 51px; flex: none; display: grid; place-items: center; border-radius: 9px; background: var(--lilac); color: var(--accent); }
+.tige-card-preview { display: flex; gap: 10px; align-items: flex-start; background: var(--lilac); padding: 10px 12px; border-radius: 12px; margin-block: 8px; overflow-wrap: anywhere; }
+.tige-card-preview svg { flex: none; margin-top: 3px; }
+.tige-card-preview strong { display: block; }
+.tige-basket-note { margin: 14px 0; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.tige-basket-note summary { cursor: pointer; font-weight: 700; }
+.tige-basket-note .tige-form { margin-top: 8px; }
 .tige-empty { display: grid; justify-items: start; gap: 14px; }
 .tige-totals { margin: 16px 0; }
 .tige-totals div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; }

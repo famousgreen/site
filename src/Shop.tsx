@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowRight, ArrowUpRight, Bell, CalendarDays, Check, Flower2, Gift, House, MapPin, Minus, Plus, ReceiptText, Search, ShoppingBag, UserRound, X } from 'lucide-react'
+import { ArrowDown, ArrowRight, ArrowUpRight, Bell, CalendarDays, Check, Flower2, Gift, House, MapPin, Minus, Plus, ReceiptText, Search, ShoppingBag, Trash2, UserRound, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { ShopAccount } from './ShopAccount'
@@ -6,11 +6,12 @@ import { ShopBouquet } from './ShopBouquet'
 import { ShopCheckout } from './ShopCheckout'
 import { shopDelivery, shopPlans, shopProducts } from './shop-catalog'
 import type { ShopProduct } from './shop-catalog'
+import { shopCart, useShopCart } from './shop-cart'
 import { euro, photoUrl, shopApi, todayInParis } from './shop-client'
 import type { Lines, ShopReminder } from './shop-client'
 
-const storageKey = 'tige-v1-basket'
 const noteKey = 'tige-v1-card'
+const paymentKey = 'tige-v1-checkout:'
 const filterOptions = [
   { id: 'all', name: 'Tous' },
   { id: 'classic', name: 'Les classiques' },
@@ -38,15 +39,9 @@ function storedNote() {
   try { return (sessionStorage.getItem(noteKey) ?? '').slice(0, 300) } catch { return '' }
 }
 
-function storedCart(): Lines {
-  try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '[]')
-    if (!Array.isArray(parsed)) return []
-    return parsed.filter((line) => typeof line?.id === 'string' && Number.isInteger(line.quantity) && line.quantity > 0 && line.quantity <= 20)
-  } catch {
-    return []
-  }
-}
+const stockLimit = (product?: ShopProduct) => product?.active ? Math.min(20, product.available ?? 20) : 0
+const family = (product: ShopProduct) => product.familyId ?? product.id
+const productName = (product: ShopProduct) => product.sizeLabel && !product.familyId ? `${product.name} · ${product.sizeLabel}` : product.name
 
 function Modal({ title, children, close, detail = false }: { title: string; children: ReactNode; close: () => void; detail?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -71,20 +66,23 @@ function Modal({ title, children, close, detail = false }: { title: string; chil
   </dialog>
 }
 
-function ProductCard({ product, add, open }: { product: ShopProduct; add: (id: string) => void; open: (p: ShopProduct) => void }) {
-  const soldOut = product.available === 0
+function ProductCard({ product, variants, add, open, eager }: { product: ShopProduct; variants: ShopProduct[]; add: (id: string) => void; open: (p: ShopProduct) => void; eager?: boolean }) {
+  const isBouquet = product.category !== 'market'
+  const available = variants.filter((item) => stockLimit(item) > 0)
+  const soldOut = available.length === 0
+  const price = Math.min(...(available.length ? available : variants).map((item) => item.price))
   return <article className={`tige-card tige-card--${product.id}`}>
     <button className="tige-card-image" type="button" aria-label={`Voir ${product.name}`} onClick={() => open(product)}>
-      <img src={photoUrl(product)} alt="" loading="lazy" decoding="async" width="640" height="760" />
+      <img src={photoUrl(product)} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" width="640" height="760" />
       {(soldOut || product.label) && <span className="tige-card-tag">{soldOut ? 'ÉPUISÉ' : product.label}</span>}
       <span className="tige-card-expand"><ArrowUpRight size={18} strokeWidth={1.6} /></span>
     </button>
     <div className="tige-card-info">
       <div>
         <h3><button type="button" onClick={() => open(product)}>{product.name}</button></h3>
-        <p>{euro(product.price)}</p>
+        <p>{variants.length > 1 ? 'Dès ' : ''}{euro(price)}</p>
       </div>
-      <button className="tige-add" type="button" aria-label={`Ajouter ${product.name} au panier`} disabled={soldOut} onClick={() => add(product.id)}><Plus size={21} strokeWidth={1.5} /></button>
+      <button className="tige-add" type="button" aria-label={isBouquet ? `Composer ${product.name}` : `Ajouter ${product.name} au panier`} disabled={!isBouquet && soldOut} onClick={() => isBouquet ? open(product) : add(product.id)}><Plus size={21} strokeWidth={1.5} /></button>
     </div>
   </article>
 }
@@ -94,8 +92,9 @@ export default function Shop() {
   const [products, setProducts] = useState(shopProducts)
   const [cards, setCards] = useState<ShopCard[]>([])
   const [deliveryFee, setDeliveryFee] = useState(shopDelivery)
+  const [catalogReady, setCatalogReady] = useState(false)
   const [checkoutMode, setCheckoutMode] = useState<CatalogResponse['modes'][number] | 'disabled'>('disabled')
-  const [cart, setCart] = useState<Lines>(storedCart)
+  const { lines: cart, revision: cartRevision } = useShopCart()
   const [filter, setFilter] = useState<Filter>('all')
   const [query, setQuery] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
@@ -107,7 +106,7 @@ export default function Shop() {
   const [today, setToday] = useState(todayInParis)
   const searchInput = useRef<HTMLInputElement>(null)
   const [panel, setPanel] = useState<Panel>(accountReturn === 'commande' ? 'basket' : accountReturn === 'abonnement' ? 'subscription' : accountReturn ? 'account' : null)
-  const [chosen, setChosen] = useState<ShopProduct | null>(null)
+  const [chosenId, setChosenId] = useState<string>()
   const [plan, setPlan] = useState<(typeof shopPlans)[number]['id']>('mensuel')
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
@@ -115,20 +114,27 @@ export default function Shop() {
   const [ordering, setOrdering] = useState(accountReturn === 'commande')
   const [returnToCheckout, setReturnToCheckout] = useState(false)
   const [sending, setSending] = useState(false)
-  const [checkoutKey, setCheckoutKey] = useState(() => crypto.randomUUID())
+  const checkoutRequest = useRef<{ payload: string; key: string } | undefined>(undefined)
   const [paymentNotice, setPaymentNotice] = useState(() => new URLSearchParams(location.search).get('checkout'))
   const count = cart.reduce((sum, line) => sum + line.quantity, 0)
-  const currentLines = cart.flatMap((line) => {
-    const product = products.find((p) => p.id === line.id && p.active)
-    return product ? [{ ...line, product }] : []
-  })
-  const subtotal = currentLines.reduce((sum, line) => sum + line.product.price * line.quantity, 0)
+  const findProduct = (id: string) => products.find((item) => item.id === id && item.active)
+  const currentLines = cart.map((line) => ({ ...line, product: findProduct(line.id) }))
+  const unavailable = catalogReady && currentLines.some(({ quantity, product }) => quantity > stockLimit(product))
+  const subtotal = currentLines.reduce((sum, line) => sum + (line.product?.price ?? 0) * line.quantity, 0)
   const terms = searchable(query).trim().split(/\s+/).filter(Boolean)
-  const bouquets = products.filter((p) => {
-    if (!p.active || p.category === 'market' || (filter !== 'all' && filter !== p.category)) return false
-    const text = searchable([p.name, p.description, p.label, occasionWords[p.id]].filter(Boolean).join(' '))
+  const families = new Map<string, ShopProduct[]>()
+  for (const product of products.filter((item) => item.active)) {
+    const key = family(product)
+    if (!families.has(key)) families.set(key, [])
+    families.get(key)!.push(product)
+  }
+  const getVariants = (product: ShopProduct) => families.get(family(product)) ?? [product]
+  const bouquets = Array.from(families.entries()).map(([key, variants]) => variants.find((item) => item.id === key) ?? variants[0]).filter((p) => {
+    if (p.category === 'market' || (filter !== 'all' && filter !== p.category)) return false
+    const text = searchable([p.name, p.description, p.label, occasionWords[family(p)]].filter(Boolean).join(' '))
     return terms.every((term) => text.includes(term))
   })
+  const chosen = chosenId ? findProduct(chosenId) ?? families.get(chosenId)?.[0] : undefined
   const market = products.filter((p) => p.active && p.category === 'market')
   const upcoming = reminders.filter((item) => item.date >= today).sort((a, b) => a.date.localeCompare(b.date))
   const next = upcoming[0]
@@ -155,21 +161,18 @@ export default function Shop() {
     history.replaceState(history.state, '', url.pathname + url.search + url.hash)
   }, [accountReturn])
 
-  useEffect(() => {
-    let active = true
-    shopApi<CatalogResponse>('/catalog').then((data) => {
-      if (!active) return
-      setProducts(data.products)
-      setCards(data.cards)
-      setDeliveryFee(data.deliveryFee)
-      setCheckoutMode(data.modes.includes('stripe') ? 'stripe' : data.modes.includes('manual') ? 'manual' : data.modes.includes('demo') ? 'demo' : 'disabled')
-    }).catch(() => undefined)
-    return () => { active = false }
+  const refreshCatalog = useCallback(async () => {
+    const data = await shopApi<CatalogResponse>('/catalog')
+    setProducts(data.products)
+    setCards(data.cards)
+    setDeliveryFee(data.deliveryFee)
+    setCatalogReady(true)
+    setCheckoutMode(data.modes.includes('stripe') ? 'stripe' : data.modes.includes('manual') ? 'manual' : data.modes.includes('demo') ? 'demo' : 'disabled')
   }, [])
 
   useEffect(() => {
-    try { localStorage.setItem(storageKey, JSON.stringify(cart)) } catch { /* basket remains usable */ }
-  }, [cart])
+    void refreshCatalog().catch(() => undefined)
+  }, [refreshCatalog])
 
   useEffect(() => {
     try { if (note) sessionStorage.setItem(noteKey, note); else sessionStorage.removeItem(noteKey) } catch { /* card remains usable */ }
@@ -189,7 +192,17 @@ export default function Shop() {
     const refresh = async () => {
       try {
         const result = await shopApi<CheckoutResult>(`/orders/${encodeURIComponent(id)}`)
-        if (active && result.order.paymentStatus === 'paid') setPaymentNotice('paid')
+        if (active && result.order.paymentStatus === 'paid') {
+          setPaymentNotice('paid')
+          try {
+            const key = `${paymentKey}${id}`
+            const revision = sessionStorage.getItem(key)
+            if (revision && shopCart.clearIfRevision(revision)) setNote('')
+            sessionStorage.removeItem(key)
+          } catch { /* Leave a cart intact if its original revision is not accessible. */ }
+          void refreshCatalog().catch(() => undefined)
+          window.clearInterval(interval)
+        }
       } catch {
         // A return URL is not a payment confirmation; leave the pending message in place.
       }
@@ -198,7 +211,7 @@ export default function Shop() {
     const interval = window.setInterval(() => { void refresh() }, 5000)
     const timeout = window.setTimeout(() => window.clearInterval(interval), 30000)
     return () => { active = false; window.clearInterval(interval); window.clearTimeout(timeout) }
-  }, [])
+  }, [refreshCatalog])
 
   const view = (next: Panel) => {
     if (sending) return
@@ -232,40 +245,59 @@ export default function Shop() {
     })
   }
 
-  const changeCart = (id: string, delta: number) => {
-    setCheckoutKey(crypto.randomUUID())
-    setCart((old) => {
-      const previous = old.find((line) => line.id === id)?.quantity ?? 0
-      const max = Math.min(20, products.find((item) => item.id === id)?.available ?? 20)
-      const quantity = Math.min(max, previous + delta)
-      return quantity < 1 ? old.filter((line) => line.id !== id)
-        : previous === 0 ? [...old, { id, quantity }]
-          : old.map((line) => line.id === id ? { id, quantity } : line)
+  const remaining = (id: string) => catalogReady
+    ? Math.max(0, stockLimit(findProduct(id)) - (cart.find((line) => line.id === id)?.quantity ?? 0)) : 0
+
+  const addLines = (lines: Lines) => {
+    if (!catalogReady) return 'Les disponibilités n’ont pas pu être vérifiées. Réessayez dans un instant.'
+    let problem: string | undefined
+    shopCart.mutate((old) => {
+      const next = new Map(old.map(({ id, quantity }) => [id, quantity]))
+      for (const { id, quantity } of lines) {
+        const product = findProduct(id)
+        const total = (next.get(id) ?? 0) + quantity
+        if (!product || total > stockLimit(product)) {
+          problem = product ? `Quantité indisponible : ${productName(product)}. Vérifiez votre panier.` : 'Un article n’est plus disponible.'
+          return old
+        }
+        next.set(id, total)
+      }
+      if (next.size > 30) {
+        problem = 'Le panier accepte au maximum 30 articles différents.'
+        return old
+      }
+      return [...next].map(([id, quantity]) => ({ id, quantity }))
     })
+    return problem
+  }
+
+  const changeCart = (id: string, delta: number) => {
+    setError('')
+    if (delta > 0) {
+      setError(addLines([{ id, quantity: delta }]) ?? '')
+      return
+    }
+    shopCart.mutate((old) => old.flatMap((line) => line.id !== id ? [line]
+      : line.quantity + delta > 0 ? [{ id, quantity: line.quantity + delta }] : []))
   }
 
   const add = (id: string) => {
-    const product = products.find((p) => p.id === id)
-    if (!product || product.available === 0) return
-    if ((cart.find((line) => line.id === id)?.quantity ?? 0) >= Math.min(product.available ?? 20, 20)) {
-      setNotice('Quantité maximale disponible dans votre panier.')
-      return
-    }
-    changeCart(id, 1)
-    setNotice(`${product.name} ajouté au panier`)
+    const problem = addLines([{ id, quantity: 1 }])
+    setNotice(problem ?? `${findProduct(id)?.name} ajouté au panier`)
+    if (problem && !catalogReady) void refreshCatalog().catch(() => undefined)
   }
 
   const reorder = (lines: Lines) => {
-    const available = lines.filter((line) => products.some((p) => p.id === line.id && p.active && p.available !== 0))
-    available.forEach((line) => changeCart(line.id, line.quantity))
+    const problem = addLines(lines)
     view('basket')
-    if (available.length < lines.length) setError('Certaines fleurs de cette commande ne sont plus disponibles.')
+    if (problem) setError(`La commande précédente n’a pas été ajoutée. ${problem}`)
   }
 
   const startCheckout = async () => {
     setError('')
     setSending(true)
     try {
+      await refreshCatalog()
       const { customer } = await shopApi<{ customer: unknown }>('/session')
       if (customer) setOrdering(true)
       else {
@@ -279,59 +311,82 @@ export default function Shop() {
 
   const placeOrder = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (sending || !currentLines.length || checkoutMode === 'disabled') return
+    const submitted = shopCart.getSnapshot()
+    if (sending || !submitted.lines.length || checkoutMode === 'disabled') return
+    if (submitted.revision !== cartRevision) {
+      setError('Le panier a changé dans un autre onglet. Vérifiez le récapitulatif.')
+      return
+    }
+    if (submitted.lines.some(({ id, quantity }) => quantity > stockLimit(findProduct(id)))) {
+      setError('Vérifiez les quantités disponibles dans votre panier.')
+      return
+    }
     const fields = Object.fromEntries(new FormData(event.currentTarget).entries())
-    setNote(String(fields.note ?? '').trim())
+    const cardNote = String(fields.note ?? '').trim()
+    setNote(cardNote)
     setError('')
     setSending(true)
+    const payload = {
+      mode: checkoutMode,
+      delivery: {
+        recipient: fields.name, address: fields.address, postalCode: fields.postcode, date: fields.date, note: cardNote,
+        ...(fields.deliveryWindow ? { deliveryWindow: fields.deliveryWindow } : {}),
+        ...(fields.surprise === 'true' ? { surprise: true } : {}),
+      },
+      items: submitted.lines.map(({ id, quantity }) => ({ productId: id, quantity })),
+    }
+    const fingerprint = JSON.stringify([submitted.revision, payload])
+    if (checkoutRequest.current?.payload !== fingerprint) checkoutRequest.current = { payload: fingerprint, key: crypto.randomUUID() }
     try {
-      const result = await shopApi<CheckoutResult>('/orders', 'POST', {
-        mode: checkoutMode,
-        delivery: {
-          recipient: fields.name, address: fields.address, postalCode: fields.postcode, date: fields.date, note: fields.note,
-          ...(fields.deliveryWindow ? { deliveryWindow: fields.deliveryWindow } : {}),
-          ...(fields.surprise === 'true' ? { surprise: true } : {}),
-        },
-        items: currentLines.map(({ id, quantity }) => ({ productId: id, quantity })),
-        idempotencyKey: checkoutKey,
-      })
+      const result = await shopApi<CheckoutResult>('/orders', 'POST', { ...payload, idempotencyKey: checkoutRequest.current.key })
+      const orderId = result.order?.id
+      if (!orderId) throw new Error('La commande n’a pas pu être confirmée.')
       const payment = result.checkoutUrl
       if (payment) {
         const url = new URL(payment)
         if (url.origin !== 'https://checkout.stripe.com' || url.username || url.password) throw new Error('Lien de paiement indisponible.')
+        try { sessionStorage.setItem(`${paymentKey}${orderId}`, submitted.revision) } catch { /* Keep cart intact on return. */ }
         location.assign(url.href)
         return
       }
-      const orderId = result.order?.id
-      if (!orderId) throw new Error('La commande n’a pas pu être confirmée.')
+      if (checkoutMode === 'stripe' && result.order.paymentStatus !== 'paid') throw new Error('Retrouvez votre commande et son statut dans votre compte.')
       setReceipt(orderId)
-      setCart([])
-      setNote('')
-      setCheckoutKey(crypto.randomUUID())
+      if (shopCart.clearIfRevision(submitted.revision)) setNote('')
+      checkoutRequest.current = undefined
+      void refreshCatalog().catch(() => undefined)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'La commande n’a pas pu être envoyée.')
+      void refreshCatalog().catch(() => undefined)
     } finally {
       setSending(false)
     }
   }
 
-  const productCard = (product: ShopProduct) => <ProductCard key={product.id} product={product} add={add} open={(item) => { setChosen(item); view('product') }} />
+  const productCard = (product: ShopProduct, index: number) => <ProductCard key={family(product)} product={product} variants={getVariants(product)} add={add} eager={product.category !== 'market' && index < 3} open={(item) => { setChosenId(family(item)); view('product') }} />
   const basketSummary = (editable: boolean) => <>
-    <ul className="tige-lines">{currentLines.map(({ product, quantity, id }) => <li key={id}>
-      <img src={photoUrl(product)} alt="" width="47" height="51" />
-      <div><strong>{product.name}</strong><p>{editable ? euro(product.price * quantity) : `${quantity} × ${euro(product.price)}`}</p></div>
-      {editable ? <div className="tige-qty">
-        <button type="button" aria-label={`Retirer une unité de ${product.name}`} onClick={() => changeCart(id, -1)}><Minus size={15} /></button><span>{quantity}</span>
-        <button type="button" aria-label={`Ajouter une unité de ${product.name}`} disabled={quantity >= Math.min(product.available ?? 20, 20)} onClick={() => changeCart(id, 1)}><Plus size={15} /></button>
-      </div> : <strong>{euro(product.price * quantity)}</strong>}
-    </li>)}</ul>
+    <ul className="tige-lines">{currentLines.map(({ product, quantity, id }) => {
+      const name = product ? productName(product) : `Article ${id}`
+      const max = stockLimit(product)
+      return <li key={id}>
+        {product ? <img src={photoUrl(product)} alt="" width="47" height="51" /> : <span className="tige-unavailable-thumb"><ShoppingBag size={18} /></span>}
+        <div><strong>{name}</strong>
+          {catalogReady && quantity > max ? <p>{max ? `Stock restant : ${max}` : 'Indisponible'}</p>
+            : product && <p>{editable ? euro(product.price * quantity) : `${quantity} × ${euro(product.price)}`}</p>}
+          {editable && <button className="tige-line-remove" type="button" aria-label={`Supprimer ${name} du panier`} onClick={() => changeCart(id, -quantity)}><Trash2 size={12} /> Retirer</button>}
+        </div>
+        {editable && product ? <div className="tige-qty">
+          <button type="button" aria-label={`Retirer une unité de ${name}`} onClick={() => changeCart(id, -1)}><Minus size={15} /></button><span>{quantity}</span>
+          <button type="button" aria-label={`Ajouter une unité de ${name}`} disabled={!catalogReady || quantity >= max} onClick={() => changeCart(id, 1)}><Plus size={15} /></button>
+        </div> : !editable && product && <strong>{euro(product.price * quantity)}</strong>}
+      </li>
+    })}</ul>
     <dl className="tige-totals"><div><dt>Sous-total</dt><dd>{euro(subtotal)}</dd></div><div><dt>Livraison Paris</dt><dd>{euro(deliveryFee)}</dd></div><div><dt>Total</dt><dd>{euro(subtotal + deliveryFee)}</dd></div></dl>
   </>
-  const sendFlowers = () => currentLines.length ? view('basket') : explore()
+  const sendFlowers = () => cart.length ? view('basket') : explore()
   const deliveryNav = <>
     <a href="#accueil" onClick={home} aria-current={!exploring && !panel ? 'page' : undefined}><House size={20} /> <span>Accueil</span></a>
     <button type="button" onClick={() => explore(true)} aria-current={exploring && !panel ? 'page' : undefined}><Search size={20} /> <span>Explorer</span></button>
-    <button type="button" className="tige-send-tab" onClick={sendFlowers} aria-current={panel === 'basket' ? 'page' : undefined}><span className="tige-send-mark"><Gift size={21} /></span><span>Envoyer</span></button>
+    <button type="button" className="tige-send-tab" onClick={() => view('basket')} aria-current={panel === 'basket' ? 'page' : undefined}><span className="tige-send-mark"><Gift size={21} /></span><span>Envoyer</span></button>
     <button type="button" onClick={() => openAccount('orders')} aria-current={panel === 'account' && accountSection === 'orders' ? 'page' : undefined}><ReceiptText size={20} /> <span>Commandes</span></button>
     <button type="button" onClick={() => openAccount()} aria-current={panel === 'account' && accountSection === 'overview' ? 'page' : undefined}><UserRound size={20} /> <span>Moi</span></button>
   </>
@@ -443,22 +498,28 @@ export default function Shop() {
       </div>
     </footer>
     <div className="tige-live" role="status">{notice && <span><Check size={17} /> {notice}</span>}</div>
-    {panel === 'product' && chosen && <Modal key="product" detail title={chosen.name} close={() => view(null)}>
-      <ShopBouquet product={chosen} extras={market.filter((item) => item.available !== 0)} note={note} saveNote={setNote} add={(id, selected) => {
-        add(id)
-        selected.forEach((extra) => changeCart(extra, 1))
+    {panel === 'product' && <Modal key="product" detail title={chosen?.name ?? 'Bouquet indisponible'} close={() => view(null)}>
+      {chosen ? <ShopBouquet product={chosen} variants={getVariants(chosen)} extras={market} remaining={remaining} note={note} saveNote={setNote} add={(id, selected, newNote) => {
+        const problem = addLines([id, ...selected].map((id) => ({ id, quantity: 1 })))
+        if (problem) return problem
+        if (newNote !== undefined) setNote(newNote)
         view('basket')
-      }} />
+      }} /> : <p className="tige-note">Ce bouquet n’est plus au catalogue.</p>}
     </Modal>}
-    {panel === 'basket' && <Modal key="basket" title={receipt ? 'Merci !' : ordering ? 'Livraison et paiement' : 'Votre panier'} close={() => view(null)}>
-      {receipt ? <div className="tige-empty"><Check size={35} strokeWidth={1.3} /><p>{checkoutMode === 'demo' ? 'Commande de démonstration reçue. Aucun paiement ni livraison.' : 'Commande reçue. Aucun paiement en ligne n’a été prélevé.'}</p><p className="tige-note">Référence : {receipt}</p><button className="tige-button" type="button" onClick={() => view(null)}>Retour aux fleurs <ArrowRight size={16} /></button></div>
-        : currentLines.length === 0 ? <div className="tige-empty"><ShoppingBag size={35} strokeWidth={1.25} /><p>Il n’y a pas encore de fleurs dans votre panier.</p><button className="tige-button" type="button" onClick={() => explore()}>Voir les bouquets <ArrowRight size={16} /></button>{cart.length > 0 && <button className="tige-text-button" type="button" onClick={() => { setCart([]); setNote('') }}>Retirer les articles indisponibles</button>}</div>
+    {panel === 'basket' && <Modal key="basket" title={receipt ? 'Merci !' : ordering && !unavailable && cart.length ? 'Livraison et paiement' : 'Votre panier'} close={() => view(null)}>
+      {receipt ? <div className="tige-empty"><Check size={35} strokeWidth={1.3} /><p>{checkoutMode === 'demo' ? 'Commande de démonstration reçue. Aucun paiement ni livraison.' : checkoutMode === 'stripe' ? 'Paiement confirmé par Stripe.' : 'Commande reçue. Aucun paiement en ligne n’a été prélevé.'}</p><p className="tige-note">Référence : {receipt}</p><button className="tige-button" type="button" onClick={() => view(null)}>Retour aux fleurs <ArrowRight size={16} /></button></div>
+        : !cart.length ? <div className="tige-empty"><ShoppingBag size={35} strokeWidth={1.25} /><p>Il n’y a pas encore d’article dans votre panier.</p><button className="tige-button" type="button" onClick={() => explore()}>Voir les bouquets <ArrowRight size={16} /></button></div>
           : <>
-            {currentLines.length < cart.length && <p className="tige-note">Les articles devenus indisponibles ne seront pas commandés.</p>}
-            {ordering ? <ShopCheckout mode={checkoutMode} sending={sending} onSubmit={placeOrder} onBack={() => setOrdering(false)} summary={basketSummary(false)} initialNote={note} /> : <>
+            {unavailable && <p className="tige-error" role="status">Une quantité a changé. Modifiez le panier avant de commander.</p>}
+            {ordering && catalogReady && !unavailable && checkoutMode !== 'disabled' ? <ShopCheckout mode={checkoutMode} sending={sending} onSubmit={placeOrder} onBack={() => setOrdering(false)} summary={basketSummary(false)} initialNote={note} /> : <>
               {basketSummary(true)}
-              {note && <p className="tige-note">Une carte est jointe. Vous pouvez la relire à l’étape suivante.</p>}
-              <button className="tige-button tige-wide" type="button" disabled={sending || checkoutMode === 'disabled'} onClick={() => void startCheckout()}>Continuer vers la livraison <ArrowRight size={18} /></button>
+              <details className="tige-basket-note">
+                <summary>{note ? 'Modifier le message de la carte' : 'Ajouter un message à la carte'}</summary>
+                <div className="tige-form"><label>Message de votre carte<textarea maxLength={300} rows={3} value={note} onChange={(event) => setNote(event.target.value)} /></label>
+                  {note && <button type="button" className="tige-text-button" onClick={() => setNote('')}>Effacer le message</button>}
+                </div>
+              </details>
+              <button className="tige-button tige-wide" type="button" disabled={sending || !catalogReady || unavailable || checkoutMode === 'disabled'} onClick={() => void startCheckout()}>Continuer vers la livraison <ArrowRight size={18} /></button>
               {checkoutMode === 'disabled' && <p className="tige-note">Les commandes ne sont pas ouvertes pour le moment.</p>}
             </>}
           </>}

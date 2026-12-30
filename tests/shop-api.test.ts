@@ -9,14 +9,18 @@ import { test } from 'node:test'
 import type { TestContext } from 'node:test'
 import { createShopHandler } from '../server/shop.js'
 import type { ShopHandlerOptions } from '../server/shop.js'
-import type { CheckoutMode, Customer, Reminder, ShopCard, ShopOrder, ShopProduct, Subscription } from '../server/shop-store.js'
+import { createShopStore } from '../server/shop-store.js'
+import type { CheckoutMode, Customer, Ingredient, Reminder, ShopCard, ShopOrder, ShopProduct, StockItem, Subscription } from '../server/shop-store.js'
 
 const adminCredential = randomBytes(32).toString('base64url')
 const password = 'Synthetic example password 0234'
 const delivery = { recipient: 'Camille', address: '12 rue des Fleurs', postalCode: '75011', email: 'contact@example.test', note: 'Bonjour !\nJoyeux anniversaire.' }
 
 type ApiCustomer = Pick<Customer, 'id' | 'name' | 'email' | 'status' | 'createdAt' | 'loyaltyPoints'>
-type ApiOrder = Omit<ShopOrder, 'ingredients' | 'fingerprint' | 'idempotencyKey' | 'checkout' | 'notification'>
+type ApiOrder = Omit<ShopOrder, 'ingredients' | 'fingerprint' | 'idempotencyKey' | 'checkout' | 'notification'> & {
+  lines?: { id: string; name: string; quantity: number }[]
+}
+type ApiProduct = ShopProduct & { available: number; bom?: Ingredient[] }
 type ApiBody = {
   error?: string
   customer: ApiCustomer | null
@@ -26,8 +30,9 @@ type ApiBody = {
   points: number
   order: ApiOrder
   orders: ApiOrder[]
-  product: ShopProduct
-  products: (ShopProduct & { available: number })[]
+  product: ApiProduct
+  products: ApiProduct[]
+  stock: StockItem[]
   cards: ShopCard[]
   reminder: Reminder
   reminders: Reminder[]
@@ -171,6 +176,118 @@ test('prices server-side, rejects invalid Paris delivery and overselling, and ap
   assert.equal((await request(`/admin/customers/${a.body.customer.id}`, { method: 'PATCH', data: { status: 'blocked' }, cookie: admin.cookie })).status, 200)
   assert.equal((await request('/session', { cookie: a.cookie })).body.customer, null)
   assert.equal((await request('/login', { data: registration('client@example.test') })).status, 401)
+})
+
+test('orders bouquet sizes as separate priced products drawing from the same component stock', async (t) => {
+  const request = await start(t, {
+    storePath: await storePath(t), adminCredential, checkoutModes: ['manual'],
+    initialStock: [
+      { sku: 'pivoine', name: 'Pivoines', quantity: 25 },
+      { sku: 'feuillage', name: 'Feuillages', quantity: 6 },
+    ],
+  })
+  const { cookie } = await request('/register', { data: registration() })
+  const admin = await request('/admin/login', { data: { credential: adminCredential } })
+  const baseId = 'rose-poudre'
+  const largeId = 'rose-poudre-genereux'
+  const isRose = ({ id }: ShopProduct) => id === baseId || id === largeId
+  const catalog = async () => (await request('/catalog')).body.products.filter(isRose)
+  const balances = async () => (await request('/admin/stock', { cookie: admin.cookie })).body.stock
+    .filter(({ sku }) => sku === 'pivoine' || sku === 'feuillage').map(({ quantity }) => quantity)
+  const roses = await catalog()
+  assert.deepEqual(roses.map(({ id, price, available, familyId, sizeLabel }) => [id, price, available, familyId, sizeLabel]), [
+    [baseId, 4800, 3, undefined, 'Classique'],
+    [largeId, 6800, 2, baseId, 'Généreux'],
+  ])
+  assert.ok(roses.every((product) => !Object.hasOwn(product, 'bom')))
+  const { products } = (await request('/admin/products', { cookie: admin.cookie })).body
+  assert.deepEqual(products.filter(isRose).map(({ name, bom }) => ({ name, bom })), [
+    { name: 'Rose poudré', bom: [{ sku: 'pivoine', quantity: 5 }, { sku: 'feuillage', quantity: 2 }] },
+    { name: 'Rose poudré — Généreux', bom: [{ sku: 'pivoine', quantity: 8 }, { sku: 'feuillage', quantity: 3 }] },
+  ])
+
+  const input = {
+    mode: 'manual', delivery, idempotencyKey: 'rose-poudre-mixed-sizes', total: 1,
+    items: [{ productId: baseId, quantity: 1, unitPrice: 1 }, { productId: largeId, quantity: 1, unitPrice: 1 }],
+  }
+  // Both sizes are individually available at these quantities, but not together.
+  const oversold = await request('/orders', { cookie, data: {
+    ...input, items: [input.items[0], { ...input.items[1], quantity: 2 }],
+  } })
+  assert.equal(oversold.status, 409)
+  assert.deepEqual(await balances(), [25, 6])
+
+  const placed = await request('/orders', { cookie, data: input })
+  assert.equal(placed.status, 201)
+  const { order } = placed.body
+  assert.equal(order.subtotal, 11600)
+  assert.equal(order.total, 12300)
+  assert.deepEqual(order.items, [
+    { productId: baseId, name: 'Rose poudré', quantity: 1, unitPrice: 4800 },
+    { productId: largeId, name: 'Rose poudré — Généreux', quantity: 1, unitPrice: 6800 },
+  ])
+  assert.deepEqual((await request('/account', { cookie })).body.orders[0].lines, [
+    { id: baseId, name: 'Rose poudré', quantity: 1 },
+    { id: largeId, name: 'Rose poudré — Généreux', quantity: 1 },
+  ])
+  assert.deepEqual(await balances(), [12, 1])
+  assert.deepEqual((await catalog()).map(({ available }) => available), [0, 0])
+
+  const cancelled = await request(`/admin/orders/${order.id}`, { method: 'PATCH', cookie: admin.cookie, data: { status: 'cancelled' } })
+  assert.equal(cancelled.status, 200)
+  assert.deepEqual(await balances(), [25, 6])
+  assert.deepEqual((await catalog()).map(({ available }) => available), [3, 2])
+})
+
+test('keeps size metadata through admin updates and allows orders without size metadata', async (t) => {
+  const path = await storePath(t)
+  await createShopStore(path).change((state) => {
+    // Product overrides in stores written before size metadata was added.
+    state.products.push({
+      id: 'rose-poudre', name: 'Rose poudré de l’atelier', description: 'Une brassée de pivoines.', category: 'classic',
+      price: 5100, image: '/rose.webp', label: '', active: true,
+      bom: [{ sku: 'pivoine', quantity: 5 }, { sku: 'feuillage', quantity: 2 }],
+    })
+  })
+  const config = { storePath: path, adminCredential }
+  const request = await start(t, config)
+  const { cookie } = await request('/register', { data: registration() })
+  const admin = await request('/admin/login', { data: { credential: adminCredential } })
+  const catalog = (await request('/catalog')).body.products
+  const base = catalog.find(({ id }) => id === 'rose-poudre')
+  assert.equal(base?.name, 'Rose poudré de l’atelier')
+  assert.equal(base?.price, 5100)
+  assert.equal(base?.sizeLabel, 'Classique')
+
+  const metadataInput = { familyId: 'other-family', sizeLabel: 'other-size' }
+  const patch = (id: string, fields: object) => request(`/admin/products/${id}`, {
+    method: 'PATCH', cookie: admin.cookie, data: { ...fields, ...metadataInput },
+  })
+  assert.equal((await patch('rose-poudre', { label: 'DE L’ATELIER' })).status, 200)
+  assert.equal((await patch('rose-poudre-genereux', { price: 6900, active: false })).status, 200)
+  assert.equal((await patch('plein-soleil', { label: 'DE SAISON' })).status, 200)
+
+  const restarted = await start(t, config)
+  const { products } = (await restarted('/admin/products', { cookie: admin.cookie })).body
+  const updatedBase = products.find(({ id }) => id === 'rose-poudre')
+  assert.equal(updatedBase?.label, 'DE L’ATELIER')
+  assert.equal(updatedBase?.familyId, undefined)
+  assert.equal(updatedBase?.sizeLabel, 'Classique')
+  const updatedLarge = products.find(({ id }) => id === 'rose-poudre-genereux')
+  assert.equal(updatedLarge?.price, 6900)
+  assert.equal(updatedLarge?.familyId, 'rose-poudre')
+  assert.equal(updatedLarge?.sizeLabel, 'Généreux')
+  const publicProducts = (await restarted('/catalog')).body.products
+  assert.ok(!publicProducts.some(({ familyId }) => familyId === 'rose-poudre'))
+  const plain = publicProducts.find(({ id }) => id === 'plein-soleil')
+  assert.ok(plain && !Object.hasOwn(plain, 'familyId') && !Object.hasOwn(plain, 'sizeLabel'))
+
+  const placed = await restarted('/orders', { cookie, data: {
+    mode: 'demo', delivery, idempotencyKey: 'without-size-choice',
+    items: [{ productId: 'rose-poudre', quantity: 1 }, { productId: 'plein-soleil', quantity: 1 }],
+  } })
+  assert.equal(placed.status, 201)
+  assert.equal(placed.body.order.subtotal, 9300)
 })
 
 test('validates, saves and exposes only canonical delivery preferences at no extra cost', async (t) => {

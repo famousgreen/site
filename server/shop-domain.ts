@@ -5,6 +5,7 @@ import type { Customer, Delivery, Ingredient, OrderStatus, ShopCard, ShopOrder, 
 export type CatalogProduct = ShopProduct & { bom: Ingredient[] }
 const productBoms: Record<string, Ingredient[]> = {
   'rose-poudre': [{ sku: 'pivoine', quantity: 5 }, { sku: 'feuillage', quantity: 2 }],
+  'rose-poudre-genereux': [{ sku: 'pivoine', quantity: 8 }, { sku: 'feuillage', quantity: 3 }],
   'plein-soleil': [{ sku: 'renoncule', quantity: 7 }, { sku: 'feuillage', quantity: 2 }],
   'blanc-matin': [{ sku: 'fleur-ivoire', quantity: 5 }, { sku: 'feuillage', quantity: 2 }],
   'hors-piste': [{ sku: 'anthurium', quantity: 3 }, { sku: 'feuillage', quantity: 4 }],
@@ -39,8 +40,22 @@ export const seedCatalog = (products?: readonly ShopProduct[], initialStock?: re
   }
 }
 
-export const catalogProducts = (state: ShopState, seed: ReturnType<typeof seedCatalog>) =>
-  [...new Map([...seed.products, ...state.products].map((product) => [product.id, product])).values()]
+const sizeFields = (product?: ShopProduct) => {
+  const { familyId, sizeLabel } = product ?? {}
+  return {
+    ...(familyId === undefined ? {} : { familyId }),
+    ...(sizeLabel === undefined ? {} : { sizeLabel }),
+  }
+}
+
+export const catalogProducts = (state: ShopState, seed: ReturnType<typeof seedCatalog>): CatalogProduct[] => {
+  const products = new Map<string, CatalogProduct>(seed.products.map((product) => [product.id, product]))
+  for (const product of state.products) {
+    // Older product overrides predate size metadata; keep their other fields.
+    products.set(product.id, { ...sizeFields(products.get(product.id)), ...product })
+  }
+  return [...products.values()]
+}
 
 export const catalogCards = (state: ShopState, seed: readonly ShopCard[]) =>
   [...new Map([...seed, ...state.cards].map((card) => [card.id, card])).values()]
@@ -107,6 +122,7 @@ export const adminProduct = (id: string, input: Record<string, unknown>, previou
     label: text(fields.label ?? '', 0, 80, 'label'),
     active: fields.active !== false,
     bom: ingredients,
+    ...sizeFields(previous),
   }
 }
 

@@ -14,6 +14,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(__dirname, '..')
 const dist = path.join(root, 'dist')
 const port = Number(process.env.PORT ?? 4173)
+const isolatedShop = process.env.SHOP_ISOLATED_DEMO === 'on'
+// A distinct loopback address prevents cookies from colliding with other demos on 127.0.0.1.
+const listenHost = isolatedShop ? '127.0.0.2' : '0.0.0.0'
+const demoHost = `${listenHost}:${port}`
 const shopStorePath = path.resolve(process.env.SHOP_STORE_PATH || path.join(root, '.shop-data.local/shop.json'))
 
 const readBody = async (request: IncomingMessage): Promise<string> => {
@@ -106,6 +110,9 @@ const serveStatic = async (request: IncomingMessage, response: ServerResponse) =
 }
 
 const start = async () => {
+  if (isolatedShop && (!process.env.SHOP_STORE_PATH || (process.env.SHOP_ADMIN_CREDENTIAL?.length ?? 0) < 32 || process.env.NODE_ENV !== 'production')) {
+    throw new Error('Isolated shop demo needs a private store, an administrative credential, and a production build')
+  }
   for (const publicDirectory of [dist, path.join(root, 'public')]) {
     if (shopStorePath === publicDirectory || shopStorePath.startsWith(`${publicDirectory}${path.sep}`)) {
       throw new Error('SHOP_STORE_PATH must be outside public and build output directories')
@@ -123,9 +130,17 @@ const start = async () => {
         fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.shop-data.local/**', shopStorePath, `${shopStorePath}.*.tmp`] },
       },
     })
-  const shop = createShopHandler({ storePath: shopStorePath, runReminderJobs: true })
+  const shop = createShopHandler(isolatedShop ? {
+    storePath: shopStorePath,
+    env: { NODE_ENV: 'production' },
+    checkoutModes: ['demo'],
+    publicOrigin: `http://${demoHost}`,
+    secureCookies: false, // HTTP is only served on the explicit loopback bind.
+    adminCredential: process.env.SHOP_ADMIN_CREDENTIAL,
+  } : { storePath: shopStorePath, runReminderJobs: true })
 
   const handle = async (request: IncomingMessage, response: ServerResponse) => {
+    if (isolatedShop && request.headers.host !== demoHost) return sendJson(response, 403, { error: 'Untrusted host' })
     const pathname = new URL(request.url ?? '/', 'http://localhost').pathname
     const shopPath = pathname.replace(/\/$/, '')
     if (shopPath === '/adminsssss' || shopPath === '/adminsssss/index.html') {
@@ -133,6 +148,20 @@ const start = async () => {
       response.setHeader('Cache-Control', 'no-store')
     }
     if (await shop(request, response)) return
+
+    if (isolatedShop) {
+      if (pathname === '/') {
+        response.writeHead(303, { Location: '/fleurs', 'Cache-Control': 'no-store' }).end()
+        return
+      }
+      if (pathname.startsWith('/api/')) return sendJson(response, 404, { error: 'Not found' })
+      if (shopPath !== '/fleurs' && shopPath !== '/fleurs/index.html' && shopPath !== '/adminsssss' && shopPath !== '/adminsssss/index.html'
+        && pathname !== '/tige.svg' && !/^\/(?:assets|images\/fleurs)\/[\w.-]+$/.test(pathname)) {
+        return sendJson(response, 404, { error: 'Not found' })
+      }
+      await serveStatic(request, response)
+      return
+    }
 
     if (request.method === 'POST' && pathname === '/api/booking') {
       const result = await createBooking(await readBody(request), { ip: request.socket.remoteAddress ?? null })
@@ -172,7 +201,11 @@ const start = async () => {
     })
   })
 
-  server.listen(port, '0.0.0.0', () => {
+  server.listen(port, listenHost, () => {
+    if (isolatedShop) {
+      console.log(`Isolated Tige demo listening on http://${demoHost}`)
+      return
+    }
     console.log(`Portfolio server listening on http://localhost:${port}`)
     void ensureWebhook()
     if (ensurePolling()) console.log('Telegram callback polling started (local fallback)')

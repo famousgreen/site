@@ -1,19 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
-import type { ShopDeliveryWindow } from '../src/shop-catalog.js'
+import type { ShopDeliveryWindow, ShopProduct as ShopCatalogProduct } from '../src/shop-catalog.js'
 import type { ReminderEmailJob } from './shop-reminder-jobs.js'
 
-export type ShopProduct = {
-  id: string
-  name: string
-  description: string
-  category: 'classic' | 'exotic' | 'market'
-  price: number
-  image: string
-  label: string
-  active?: boolean
-}
+export type ShopProduct = Omit<ShopCatalogProduct, 'active' | 'available'> & { active?: boolean }
 
 export type StockItem = { sku: string; name: string; quantity: number }
 export type Ingredient = { sku: string; quantity: number }
