@@ -134,6 +134,8 @@ const start = async () => {
     storePath: shopStorePath,
     env: { NODE_ENV: 'production' },
     checkoutModes: ['demo'],
+    photoReviewEnabled: true,
+    demoPhotoReviewEnabled: true,
     publicOrigin: `http://${demoHost}`,
     secureCookies: false, // HTTP is only served on the explicit loopback bind.
     adminCredential: process.env.SHOP_ADMIN_CREDENTIAL,

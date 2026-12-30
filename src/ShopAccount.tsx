@@ -1,12 +1,15 @@
 import { ArrowDownToLine, ArrowRight, CalendarDays, Check, ChevronLeft, ChevronRight, LogOut, Plus, ShoppingBag, Sparkles } from 'lucide-react'
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { CustomerOrderPhoto } from './ShopOrderPhoto'
+import type { OrderPhotoReviewView, PhotoDecision } from './ShopOrderPhoto'
 import { isShopDeliveryWindow, shopDeliveryWindows, shopPlans } from './shop-catalog'
 import { euro, orderLabel, shopApi, ShopRequestError, todayInParis } from './shop-client'
 import type { Lines, ShopAccountData, ShopOrder, ShopProvider, ShopReminder, ShopUser } from './shop-client'
 import './shop-account.css'
 
 type Plan = (typeof shopPlans)[number]['id']
+type AccountOrder = ShopOrder & { photoReview?: OrderPhotoReviewView }
 type Options = {
   mode: 'account' | 'reminder' | 'subscription'
   plan: Plan
@@ -198,10 +201,11 @@ function ReminderCalendar({ reminders, loggedIn, removing, onRemove, onOpenRemin
   </section>
 }
 
-function AccountOrders({ orders, paying, onPay, reorder, overview }: {
-  orders: ShopOrder[]
+function AccountOrders({ orders, paying, onPay, onPhotoDecision, reorder, overview }: {
+  orders: AccountOrder[]
   paying?: string
   onPay: (id: string) => void
+  onPhotoDecision: (id: string, version: string, decision: PhotoDecision) => Promise<void>
   reorder: Options['reorder']
   overview: boolean
 }) {
@@ -214,6 +218,7 @@ function AccountOrders({ orders, paying, onPay, reorder, overview }: {
       const pendingPayment = order.paymentStatus === 'pending'
       const payment = order.paymentStatus && Object.hasOwn(paymentLabel, order.paymentStatus) ? paymentLabel[order.paymentStatus] : undefined
       const requestedWindow = isShopDeliveryWindow(order.delivery?.deliveryWindow) ? shopDeliveryWindows[order.delivery.deliveryWindow] : undefined
+      const photo = order.photoReview
       return <li key={order.id} className="tige-account-order">
         <div className="tige-account-order-head">
           <span className="tige-account-icon" aria-hidden="true"><ShoppingBag size={18} /></span>
@@ -239,6 +244,10 @@ function AccountOrders({ orders, paying, onPay, reorder, overview }: {
             })}
           </ol> : <p className="tige-note">Aucune étape horodatée n’est disponible pour cette commande.</p>}
         </div>
+        {photo && <CustomerOrderPhoto {...photo} orderId={order.id} onDecision={(decision) => {
+          if (!photo.version) return Promise.reject(new Error('Cette photo n’est plus disponible à la validation.'))
+          return onPhotoDecision(order.id, photo.version, decision)
+        }} />}
         {pendingPayment
           ? <button className="tige-button tige-account-pay" type="button" disabled={Boolean(paying)} onClick={() => onPay(order.id)}>{paying === order.id ? 'Ouverture de Stripe…' : 'Reprendre le paiement'} <ArrowRight size={15} aria-hidden="true" /></button>
           : <button className="tige-text-button" type="button" onClick={() => reorder(order.items.map(({ productId, quantity }) => ({ id: productId, quantity })))}>Recommander <ArrowRight size={15} aria-hidden="true" /></button>}
@@ -258,10 +267,21 @@ export function ShopAccount({ mode, plan, setPlan, reorder, onAuthenticated, onS
   const [error, setError] = useState('')
   const [verificationRequested, setVerificationRequested] = useState(false)
   const [linkProvider, setLinkProvider] = useState<ShopProvider>()
+  const photoActions = useRef(0)
+  const photoReadVersion = useRef(0)
   const loggedIn = Boolean(data.customer)
   const loginForSubscription = mode === 'subscription' && !loggedIn
   const showOrders = section !== 'calendar'
   const showCalendar = section !== 'orders'
+  const accountOrders: AccountOrder[] | undefined = data.orders
+  const photoOwner = mode === 'account' && showOrders ? data.customer?.email : undefined
+  const watchPhoto = accountOrders?.some(({ photoReview }) => photoReview && (photoReview.status === 'awaiting_photo'
+    || photoReview.status === 'pending' || photoReview.status === 'changes_requested' || Boolean(photoReview.imageUrl)))
+  const nextPhotoExpiry = (accountOrders ?? []).reduce((earliest, { photoReview }) => {
+    if (!photoReview?.imageUrl || !photoReview.expiresAt) return earliest
+    const expires = Date.parse(photoReview.expiresAt)
+    return Number.isFinite(expires) ? Math.min(earliest, expires) : earliest
+  }, Infinity)
 
   const refresh = async () => {
     try { setData(await loadAccount(mode)) } catch (reason) {
@@ -279,6 +299,39 @@ export function ShopAccount({ mode, plan, setPlan, reorder, onAuthenticated, onS
     }).finally(() => { if (active) setLoading(false) })
     return () => { active = false }
   }, [mode])
+
+  useEffect(() => {
+    if (!photoOwner || !watchPhoto) return
+    let active = true
+    let reading = false
+    const sync = async () => {
+      if (document.hidden || reading || photoActions.current) return
+      reading = true
+      const version = photoReadVersion.current
+      try {
+        const { orders } = await shopApi<{ orders: AccountOrder[] }>('/orders')
+        if (active && version === photoReadVersion.current) {
+          setData((previous) => previous.customer?.email === photoOwner ? { ...previous, orders } : previous)
+        }
+      } catch (reason) {
+        if (active && version === photoReadVersion.current && reason instanceof ShopRequestError && reason.status === 401) {
+          setData((previous) => previous.customer?.email === photoOwner ? { ...previous, customer: null, orders: undefined, reminders: undefined } : previous)
+        }
+      } finally { reading = false }
+    }
+    const interval = window.setInterval(() => { void sync() }, 15_000)
+    const expiry = Number.isFinite(nextPhotoExpiry) ? window.setTimeout(
+      () => { void sync() }, Math.min(2_147_483_647, Math.max(0, nextPhotoExpiry - Date.now() + 100)),
+    ) : undefined
+    const visible = () => { void sync() }
+    document.addEventListener('visibilitychange', visible)
+    return () => {
+      active = false
+      window.clearInterval(interval)
+      window.clearTimeout(expiry)
+      document.removeEventListener('visibilitychange', visible)
+    }
+  }, [photoOwner, watchPhoto, nextPhotoExpiry])
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -367,6 +420,36 @@ export function ShopAccount({ mode, plan, setPlan, reorder, onAuthenticated, onS
     } finally { setPaying(undefined) }
   }
 
+  const reviewPhoto = async (id: string, version: string, decision: PhotoDecision) => {
+    if (!photoOwner) return
+    const path = `/orders/${encodeURIComponent(id)}`
+    const updateOrder = (order: AccountOrder) => {
+      setData((previous) => previous.customer?.email === photoOwner
+        ? { ...previous, orders: previous.orders?.map((item) => item.id === id ? order : item) }
+        : previous)
+    }
+    photoReadVersion.current += 1
+    photoActions.current += 1
+    try {
+      const { order } = await shopApi<{ order: AccountOrder }>(`${path}/photo/decision`, 'POST', { version, decision })
+      updateOrder(order)
+    } catch (reason) {
+      const status = reason instanceof ShopRequestError ? reason.status : 0
+      if (status === 401) {
+        setData((previous) => previous.customer?.email === photoOwner ? { ...previous, customer: null, orders: undefined, reminders: undefined } : previous)
+        setError('Votre session a expiré. Reconnectez-vous pour retrouver votre commande.')
+      } else if (status === 404 || status === 409) {
+        const latest = await shopApi<{ order: AccountOrder }>(path).catch(() => undefined)
+        if (latest) updateOrder(latest.order)
+        throw new Error('Cette photo n’est plus disponible pour cette action. Vérifiez le statut de la commande.')
+      } else if (status === 429) {
+        throw new Error('Trop de tentatives. Réessayez dans un instant.')
+      } else {
+        throw new Error('Impossible de confirmer votre réponse. Réessayez dans un instant.')
+      }
+    } finally { photoActions.current -= 1 }
+  }
+
   const verification = async (kind: 'start' | 'confirm', code?: string) => {
     if (sending) return
     setError('')
@@ -442,7 +525,8 @@ export function ShopAccount({ mode, plan, setPlan, reorder, onAuthenticated, onS
     {!loading && mode === 'account' && (data.customer ? <div className="tige-account">
       <AccountSummary customer={data.customer} />
       {emailVerification}
-      {showOrders && data.orders && <AccountOrders orders={data.orders} overview={section === 'overview'} paying={paying} onPay={(id) => void continuePayment(id)} reorder={reorder} />}
+      {showOrders && accountOrders && <AccountOrders orders={accountOrders} overview={section === 'overview'} paying={paying}
+        onPay={(id) => void continuePayment(id)} onPhotoDecision={reviewPhoto} reorder={reorder} />}
       {showCalendar && data.reminders && calendar}
       {section === 'overview' && data.customer.hasPassword && data.oauthProviders?.some((provider) => !data.customer?.providers?.includes(provider)) && <section className="tige-providers" aria-label="Associer un compte">
         <p className="tige-note">Associez un compte utilisant la même adresse e-mail.</p>

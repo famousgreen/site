@@ -32,6 +32,9 @@ export type Delivery = {
   email?: string
   deliveryWindow?: ShopDeliveryWindow
   surprise?: true
+  callBeforeArrival?: true
+  phone?: string
+  photoRequested?: true
 }
 type Session = { digest: string; customerId?: string; adminVersion?: string; expiresAt: number }
 
@@ -67,12 +70,23 @@ export type ShopOrder = {
   ingredients: Ingredient[]
   loyaltyPoints: number
   checkout?: { origin: string; expiresAt: number; sessionId?: string; url?: string }
+  photoReviewDeclined?: true
+  photoReview?: OrderPhotoReview
   notification: {
     status: 'disabled' | 'pending' | 'sent' | 'failed' | 'deleted'
     chatId?: string
     messageId?: number
     confirmation?: { token: string; operatorId: string; expiresAt: number }
   }
+}
+
+export type OrderPhotoReview = {
+  status: 'pending' | 'changes_requested' | 'approved' | 'expired'
+  version: string
+  revision: 1 | 2
+  expiresAt: number
+  // Private, bounded and written atomically with the review version.
+  image?: { type: 'image/jpeg' | 'image/png'; base64: string }
 }
 
 export type Reminder = { id: string; customerId: string; date: string; label: string; email: boolean; createdAt: string; emailJob?: ReminderEmailJob }

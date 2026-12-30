@@ -20,6 +20,10 @@ import type { ShopOAuthProviderMap } from './shop-oauth.js'
 import {
   callbackValue, createOAuthAttempts, federatedCustomer, isOAuthName, oauthCallbackParams, oauthPurpose,
 } from './shop-oauth-flow.js'
+import { maxPhotoBytes, photoUploadType, readPhotoUpload } from './shop-photo-image.js'
+import {
+  allowPhotoUpload, decideOrderPhoto, declineOrderPhoto, finishOrderPhoto, hasActivePhotoReview, photoImage, photoVersionPattern, setOrderPhoto,
+} from './shop-photo-review.js'
 import { createShopStore } from './shop-store.js'
 import type { CheckoutMode, Customer, OrderStatus, Reminder, ShopCard, ShopOrder, ShopProduct, ShopState, StockItem } from './shop-store.js'
 
@@ -37,6 +41,8 @@ export type ShopHandlerOptions = {
   mail?: MailTransport
   oauth?: ShopOAuthProviderMap
   runReminderJobs?: boolean
+  photoReviewEnabled?: boolean
+  demoPhotoReviewEnabled?: boolean
   env?: NodeJS.ProcessEnv
   now?: () => number
   fetch?: typeof fetch
@@ -117,10 +123,22 @@ export const createShopHandler = (options: ShopHandlerOptions = {}) => {
     ?? [...(local ? ['demo'] : []), ...(stripe.secretKey && stripe.webhookSecret ? ['stripe'] : [])]).filter(isMode))]
     .filter((mode) => mode !== 'stripe' || Boolean(stripe.secretKey && stripe.webhookSecret && (local || publicOrigin?.startsWith('https:'))))
   const checkoutMode = (['stripe', 'manual', 'demo'] as const).find((mode) => allowedModes.includes(mode)) ?? 'disabled'
+  const photoReviewEnabled = options.photoReviewEnabled ?? env.SHOP_PHOTO_REVIEW_ENABLED === '1'
+  // The isolated demo deliberately runs a production build on its dedicated loopback address.
+  const isolatedPhotoDemo = options.demoPhotoReviewEnabled === true && options.secureCookies === false
+    && Boolean(options.storePath) && /^http:\/\/127\.0\.0\.2:\d+$/.test(options.publicOrigin ?? '')
+    && allowedModes.length === 1 && allowedModes[0] === 'demo'
+  const demoPhotoReviewEnabled = (local || isolatedPhotoDemo)
+    && (options.demoPhotoReviewEnabled ?? env.SHOP_DEMO_PHOTO_REVIEW_ENABLED === '1')
+  const photoEnabledFor = (mode: CheckoutMode) =>
+    Boolean(adminVersion && photoReviewEnabled && (mode !== 'demo' || demoPhotoReviewEnabled))
+  const photoReviewModes = allowedModes.filter(photoEnabledFor)
+  const viewOrder = (order: ShopOrder) => orderView(order, photoEnabledFor(order.mode), now())
   const catalogSeed = seedCatalog(options.products, options.initialStock)
   const cardSeed = options.cards ?? seededCards
   const rate = createRateLimit(now)
   let authFlights = 0
+  let photoUploadInProgress = false
   const checkoutFlights = new Map<string, Promise<ShopOrder>>()
   const telegramDeleteFlights = new Set<string>()
   const isoNow = () => new Date(now()).toISOString()
@@ -292,8 +310,10 @@ export const createShopHandler = (options: ShopHandlerOptions = {}) => {
     const delivery = deliveryFields(input.delivery ?? {
       recipient: input.recipient ?? input.name, address: input.address, postalCode: input.postalCode ?? input.postcode,
       city: input.city, date: input.date, note: input.note, email: input.email,
-      deliveryWindow: input.deliveryWindow, surprise: input.surprise,
+      deliveryWindow: input.deliveryWindow, surprise: input.surprise, callBeforeArrival: input.callBeforeArrival,
+      phone: input.phone, photoRequested: input.photoRequested,
     })
+    const { photoRequested } = delivery
     const headerKey = header(req, 'idempotency-key')
     const suppliedKey = input.idempotencyKey ?? input.requestId
     if (headerKey && suppliedKey !== undefined && suppliedKey !== headerKey) return fail(400, 'Conflicting order keys')
@@ -307,13 +327,17 @@ export const createShopHandler = (options: ShopHandlerOptions = {}) => {
         if (duplicate.fingerprint !== fingerprint) return fail(409, 'This order key is already in use')
         return { order: duplicate, created: false }
       }
+      if (photoRequested && (!photoEnabledFor(mode) || !allowedModes.includes(mode))) {
+        return fail(409, 'Photo review is unavailable')
+      }
       if (!allowedModes.includes(mode)) return fail(503, 'This checkout mode is unavailable')
       if (mode === 'stripe' && state.orders.some((item) => item.customerId === customer.id && item.mode === 'stripe'
         && item.paymentStatus === 'pending' && item.fingerprint === fingerprint)) {
         return fail(409, 'You already have a pending checkout for these items')
       }
       if (delivery.date && delivery.date < todayInParis(now())) return fail(400, 'Invalid delivery date')
-      const { items, ingredients } = orderLines(state, catalogSeed, quantities)
+      const { items, ingredients, hasBouquet } = orderLines(state, catalogSeed, quantities)
+      if (photoRequested && !hasBouquet) return fail(409, 'Photo review is unavailable')
       moveStock(state, catalogSeed, ingredients, -1)
       const subtotal = items.reduce((total, item) => total + item.unitPrice * item.quantity, 0)
       const createdAt = isoNow()
@@ -333,7 +357,7 @@ export const createShopHandler = (options: ShopHandlerOptions = {}) => {
     else if (placement.created) await submitNotification(order)
     return {
       status: placement.created ? 201 : 200,
-      body: { order: orderView(order), checkoutUrl: order.paymentStatus === 'pending'
+      body: { order: viewOrder(order), checkoutUrl: order.paymentStatus === 'pending'
         ? order.checkout?.url ?? null : null },
     }
   }
@@ -439,18 +463,97 @@ export const createShopHandler = (options: ShopHandlerOptions = {}) => {
     }
   }
 
+  const adminPhotoUpload = async (req: IncomingMessage, res: ServerResponse, id: string, ip: string) => {
+    const state = await store.read()
+    requireAdmin(state, req)
+    const order = state.orders.find((candidate) => candidate.id === id && photoEnabledFor(candidate.mode))
+    if (!order) return fail(404, 'Order not found')
+    allowPhotoUpload(order, now())
+    rate(`photo-upload:${ip}`, 12, 15 * 60_000)
+    const type = photoUploadType(req)
+    if (photoUploadInProgress) return fail(429, 'A photo upload is already in progress')
+    photoUploadInProgress = true
+    try {
+      const image = await readPhotoUpload(req, type)
+      const body = await store.change((draft) => {
+        requireAdmin(draft, req)
+        const order = draft.orders.find((candidate) => candidate.id === id && photoEnabledFor(candidate.mode))
+        if (!order) return fail(404, 'Order not found')
+        setOrderPhoto(draft, order, image, now())
+        return { order: viewOrder(order) }
+      })
+      return send(res, 200, body)
+    } finally {
+      photoUploadInProgress = false
+    }
+  }
+
+  const privatePhotoRead = async (req: IncomingMessage, res: ServerResponse, id: string, version: string) => {
+    if (!photoVersionPattern.test(version)) return fail(404, 'Photo not found')
+    const fetchSite = header(req, 'sec-fetch-site')
+    if (fetchSite === 'same-site' || fetchSite === 'cross-site') return fail(403, 'Untrusted origin')
+    if (header(req, 'origin')) mutationOrigin(req, publicOrigin, local && !publicOriginValue)
+    const state = await store.read()
+    const { customer, admin } = session(state, req)
+    if (!customer && !admin) return fail(401, 'Please sign in')
+    const order = state.orders.find((candidate) => candidate.id === id && (admin || candidate.customerId === customer?.id)
+      && photoEnabledFor(candidate.mode))
+    const photo = order && photoImage(order, version, now())
+    if (!photo) return fail(404, 'Photo not found')
+    const bytes = Buffer.from(photo.base64, 'base64')
+    res.writeHead(200, {
+      'Content-Type': photo.type,
+      'Content-Length': bytes.length,
+      'Cache-Control': 'private, no-store',
+      'Cross-Origin-Resource-Policy': 'same-origin',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+      'Referrer-Policy': 'no-referrer',
+      'X-Content-Type-Options': 'nosniff',
+    })
+    res.end(bytes)
+  }
+
+  const customerPhotoDecision = async (req: IncomingMessage, res: ServerResponse, id: string) => {
+    const owner = requireCustomer(await store.read(), req)
+    const { version, decision } = await jsonBody(req)
+    rate(`photo-decision:${owner.id}`, 12, 15 * 60_000)
+    const body = await store.change((draft) => {
+      const { id: customerId } = requireCustomer(draft, req)
+      const order = draft.orders.find((candidate) => candidate.id === id && candidate.customerId === customerId
+        && photoEnabledFor(candidate.mode))
+      if (!order) return fail(404, 'Order not found')
+      decideOrderPhoto(order, version, decision, now())
+      return { order: viewOrder(order) }
+    })
+    return send(res, 200, body)
+  }
+
   const adminRoutes = async (req: IncomingMessage, res: ServerResponse, route: string, method: string) => {
     const state = await store.read()
     requireAdmin(state, req)
+    const decline = method === 'POST' && /^\/admin\/orders\/([^/]+)\/photo\/decline$/.exec(route)
+    if (decline) {
+      const id = safeId(decline[1])
+      await readBody(req) // The action has no input; retain the normal mutation body limit.
+      const body = await store.change((draft) => {
+        requireAdmin(draft, req)
+        const order = draft.orders.find((candidate) => candidate.id === id)
+        if (!order) return fail(404, 'Order not found')
+        declineOrderPhoto(order)
+        return { order: viewOrder(order) }
+      })
+      return send(res, 200, body)
+    }
     if (method === 'GET') {
       const stock = inventory(state, catalogSeed)
       const result = () => ({
         analytics: analytics(state),
+        photoReviewModes: modes.filter(photoEnabledFor),
         products: catalogProducts(state, catalogSeed).map((product) => availableProduct(product, stock, true)),
         cards: catalogCards(state, cardSeed),
         stock: [...stock.values()],
         orders: state.orders.slice().reverse().map((order) => ({
-          ...orderView(order), customerId: order.customerId, notificationStatus: order.notification.status,
+          ...viewOrder(order), customerId: order.customerId, notificationStatus: order.notification.status,
         })),
         customers: state.customers.map(customerView),
         reminders: state.reminders.map((item) => reminderView(item, state.customers.find(({ id }) => id === item.customerId))),
@@ -499,10 +602,13 @@ export const createShopHandler = (options: ShopHandlerOptions = {}) => {
         const value = draft.orders.find(({ id }) => id === safeId(order[1]))
         if (!value) return fail(404, 'Order not found')
         const status = input.status as OrderStatus
-        if (status === value.status) return { order: orderView(value) }
+        if (status === value.status) return { order: viewOrder(value) }
         if (!orderTransitions[value.status].includes(status)) return fail(409, 'Invalid order status transition')
         if (value.mode === 'stripe' && (value.paymentStatus !== 'paid' || status === 'cancelled')) {
           return fail(409, 'Stripe orders require provider confirmation or refund before this action')
+        }
+        if ((status === 'out_for_delivery' || status === 'delivered') && hasActivePhotoReview(value, now())) {
+          return fail(409, 'The order photo request is still open')
         }
         if (status === 'cancelled') moveStock(draft, catalogSeed, value.ingredients, 1)
         if (status === 'delivered' && value.mode !== 'demo') {
@@ -512,7 +618,8 @@ export const createShopHandler = (options: ShopHandlerOptions = {}) => {
         }
         value.status = status
         value.history.push({ status, at: isoNow() })
-        return { order: orderView(value) }
+        finishOrderPhoto(value, now())
+        return { order: viewOrder(value) }
       }
       if ((method === 'POST' || method === 'PATCH') && customer) {
         const value = draft.customers.find(({ id }) => id === safeId(customer[1]))
@@ -553,7 +660,15 @@ export const createShopHandler = (options: ShopHandlerOptions = {}) => {
       }
       const origin = method === 'GET' ? undefined : mutationOrigin(req, publicOrigin, local && !publicOriginValue)
       rate(`${method === 'GET' ? 'read' : 'mutate'}:${ip}`, method === 'GET' ? 240 : 70)
-      if (method === 'GET' && route === '/catalog') {
+      const upload = method === 'PUT' && /^\/admin\/orders\/([^/]+)\/photo$/.exec(route)
+      const image = method === 'GET' && /^\/orders\/([^/]+)\/photo\/([^/]+)$/.exec(route)
+      const decision = method === 'POST' && /^\/orders\/([^/]+)\/photo\/decision$/.exec(route)
+      if (upload || image || decision) {
+        if (!photoReviewEnabled) return fail(404, 'Shop route not found')
+        if (upload) await adminPhotoUpload(req, res, safeId(upload[1]), ip)
+        else if (image) await privatePhotoRead(req, res, safeId(image[1]), image[2])
+        else if (decision) await customerPhotoDecision(req, res, safeId(decision[1]))
+      } else if (method === 'GET' && route === '/catalog') {
         const state = await store.read()
         const stock = inventory(state, catalogSeed)
         send(res, 200, {
@@ -561,6 +676,7 @@ export const createShopHandler = (options: ShopHandlerOptions = {}) => {
             .map((product) => availableProduct(product, stock)),
           cards: catalogCards(state, cardSeed).filter((card) => card.active !== false),
           modes: allowedModes, checkoutMode, deliveryFee: shopDelivery, currency, plans: shopPlans,
+          photoReviewEnabled: photoReviewModes.length > 0, photoReviewModes, maxPhotoBytes,
         })
       } else if (method === 'GET' && route === '/session') {
         const { customer, admin } = session(await store.read(), req)
@@ -657,14 +773,14 @@ export const createShopHandler = (options: ShopHandlerOptions = {}) => {
         if (order.mode !== 'stripe' || order.paymentStatus !== 'pending'
           || !order.checkout || order.checkout.expiresAt * 1000 <= now()) return fail(409, 'Checkout is unavailable')
         const checkout = await stripeCheckout(order)
-        send(res, 200, { order: orderView(checkout), checkoutUrl: checkout.paymentStatus === 'pending'
+        send(res, 200, { order: viewOrder(checkout), checkoutUrl: checkout.paymentStatus === 'pending'
           ? checkout.checkout?.url ?? null : null })
       } else if (method === 'GET' && route === '/account') {
         const state = await store.read()
         const { customer, admin } = session(state, req)
         const user = customer ? { ...customerView(customer), points: customer.loyaltyPoints } : null
         const orders = customer ? state.orders.filter((order) => order.customerId === customer.id).reverse().map((order) => ({
-          ...orderView(order), lines: order.items.map((item) => ({ id: item.productId, name: item.name, quantity: item.quantity })),
+          ...viewOrder(order), lines: order.items.map((item) => ({ id: item.productId, name: item.name, quantity: item.quantity })),
         })) : []
         const reminders = customer ? state.reminders.filter((item) => item.customerId === customer.id)
           .map((item) => reminderView(item, customer)) : []
@@ -673,11 +789,11 @@ export const createShopHandler = (options: ShopHandlerOptions = {}) => {
         const state = await store.read()
         const customer = requireCustomer(state, req)
         const orders = state.orders.filter((order) => order.customerId === customer.id).reverse()
-        if (route === '/orders') send(res, 200, { orders: orders.map(orderView) })
+        if (route === '/orders') send(res, 200, { orders: orders.map(viewOrder) })
         else {
           const order = orders.find(({ id }) => id === route.slice('/orders/'.length))
           if (!order) return fail(404, 'Order not found')
-          send(res, 200, { order: orderView(order), checkoutUrl: order.paymentStatus === 'pending' ? order.checkout?.url ?? null : null })
+          send(res, 200, { order: viewOrder(order), checkoutUrl: order.paymentStatus === 'pending' ? order.checkout?.url ?? null : null })
         }
       } else if (method === 'DELETE' && route.startsWith('/reminders/')) {
         const reminderId = safeId(route.slice('/reminders/'.length))

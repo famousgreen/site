@@ -1,0 +1,74 @@
+.tige-order-photo {
+  display: grid;
+  min-width: 0;
+  gap: .65rem;
+  margin-block: .65rem;
+  padding: .7rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  font-size: .79rem;
+}
+
+.shop-admin .tige-order-photo {
+  --line: var(--sa-line);
+  --paper: var(--sa-paper);
+  --lilac: var(--sa-lilac);
+  --accent: var(--sa-lilac-ink);
+  --soft: var(--sa-muted);
+  --green: var(--sa-sage);
+  --pink: var(--sa-rose);
+  --red-deep: var(--sa-rose-ink);
+  margin: .35rem .7rem .5rem;
+  border-radius: .5rem;
+}
+
+.tige-order-photo h3, .tige-order-photo h4, .tige-order-photo p { margin: 0; }
+.tige-order-photo h3, .tige-order-photo h4 { font-size: .85rem; line-height: 1.25; }
+.tige-order-photo__heading { display: flex; align-items: center; gap: .55rem; }
+.tige-order-photo__icon {
+  display: grid;
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border-radius: .55rem;
+  background: var(--lilac);
+  color: var(--accent);
+}
+.tige-order-photo__status { color: var(--accent); font-size: .69rem; font-weight: 680; }
+.tige-order-photo__hint { color: var(--soft); }
+.tige-order-photo__image {
+  display: block;
+  width: 100%;
+  max-height: 18rem;
+  border: 1px solid var(--line);
+  border-radius: .55rem;
+  background: var(--lilac);
+  object-fit: contain;
+}
+.shop-admin .tige-order-photo__image { width: min(100%, 24rem); }
+.tige-order-photo__actions { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; }
+.tige-order-photo__form { display: grid; gap: .5rem; margin: 0; }
+.tige-order-photo__form label { display: grid; min-width: 0; gap: .25rem; font-weight: 620; }
+.tige-order-photo__form input[type="file"] { width: min(100%, 22rem); }
+.tige-order-photo__form input[type="file"]::file-selector-button {
+  margin-inline-end: .6rem;
+  padding: .35rem .6rem;
+  border: 1px solid var(--sa-line);
+  border-radius: .3rem;
+  background: var(--sa-lilac);
+  color: var(--sa-lilac-ink);
+  font: inherit;
+}
+.tige-order-photo__form > button, .tige-order-photo > button { justify-self: start; }
+.tige-order-photo__error {
+  padding: .45rem .6rem;
+  border-radius: .4rem;
+  background: var(--pink);
+  color: var(--red-deep);
+}
+
+@media (max-width: 32rem) {
+  .shop-admin .tige-order-photo { width: calc(100vw - 5.2rem); }
+}

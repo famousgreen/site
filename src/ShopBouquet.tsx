@@ -1,5 +1,6 @@
-import { ArrowRight, Check, Flower2, Gift, MapPin, PencilLine, Plus } from 'lucide-react'
+import { Check, Flower2, Gift, MapPin, PencilLine, Plus } from 'lucide-react'
 import { useRef, useState } from 'react'
+import { ShopCardWriter } from './ShopCardWriter'
 import type { ShopProduct } from './shop-catalog'
 import { euro, photoUrl } from './shop-client'
 
@@ -21,14 +22,8 @@ export function ShopBouquet({ product, variants, extras, remaining, note, saveNo
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(note)
   const [error, setError] = useState('')
-  const [prompt, setPrompt] = useState<'tendre' | 'merci' | 'court'>('tendre')
   const messageInput = useRef<HTMLTextAreaElement>(null)
   const total = selected.price + extras.filter(({ id }) => choices.includes(id)).reduce((sum, item) => sum + item.price, 0)
-  const ideas = {
-    tendre: 'Rappelez un souvenir partagé, puis dites pourquoi cette personne compte pour vous.',
-    merci: 'Nommez le geste qui vous a touché et dites simplement ce qu’il a changé.',
-    court: 'Une pensée familière et votre signature suffisent. Deux lignes, c’est déjà beaucoup.',
-  }
 
   return <>
     <figure className="tige-bouquet-photo"><img src={photoUrl(selected)} alt={product.name} width="640" height="760" /></figure>
@@ -63,16 +58,8 @@ export function ShopBouquet({ product, variants, extras, remaining, note, saveNo
         </label>)}
       </fieldset>}
       {isBouquet && note && !editing && <p className="tige-card-preview"><PencilLine size={16} aria-hidden="true" /><span><strong>Votre carte</strong>{note}</span></p>}
-      {isBouquet && editing && <div className="tige-card-writer">
-        <form className="tige-form" onSubmit={(event) => { event.preventDefault(); saveNote(draft.trim()); setEditing(false) }}>
-          <div className="tige-filters" aria-label="Idées pour la carte">
-            {([['tendre', 'Tendre'], ['merci', 'Merci'], ['court', 'Tout simple']] as const).map(([id, label]) => <button key={id} type="button" aria-pressed={prompt === id} onClick={() => setPrompt(id)}>{label}</button>)}
-          </div>
-          <p className="tige-note">{ideas[prompt]}</p>
-          <label>Votre message<textarea ref={messageInput} value={draft} maxLength={300} rows={3} onChange={(event) => setDraft(event.target.value)} placeholder="Pour toi, avec toute mon affection…" /></label>
-          <button type="submit" className="tige-option-button">Enregistrer la carte <ArrowRight size={17} /></button>
-        </form>
-      </div>}
+      {isBouquet && editing && <ShopCardWriter value={draft} onChange={setDraft} inputRef={messageInput}
+        onSave={() => { saveNote(draft.trim()); setEditing(false) }} onCancel={() => setEditing(false)} />}
       {error && <p className="tige-error" role="alert">{error}</p>}
     </div>
     <div className="tige-bouquet-actions">

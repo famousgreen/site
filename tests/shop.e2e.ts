@@ -5,6 +5,13 @@ import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 const future = () => new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)
+const enterRecipient = async (page: Page, name: string) => {
+  await page.getByLabel('Nom du destinataire').fill(name)
+  await page.getByLabel('Adresse à Paris').fill('12 rue des Fleurs')
+  await page.getByLabel('Code postal').fill('75011')
+  await page.getByLabel('Date de livraison').fill(future())
+  await page.getByRole('button', { name: 'Enregistrer le destinataire' }).click()
+}
 const capture = async (page: Page, name: string) => {
   const directory = process.env.SHOP_ARTIFACTS_DIR
   if (!directory) return
@@ -55,21 +62,33 @@ test('mobile: explore, compose a gift, sign up, order and use a real reminder', 
     await page.getByLabel('Mot de passe').fill('example-fixture-petals-only')
     await page.getByRole('button', { name: 'Créer mon compte' }).click()
     await expect(page.getByRole('heading', { name: 'Livraison et paiement' })).toBeVisible()
-    await page.getByLabel('Nom du destinataire').fill('Camille Test')
-    await page.getByLabel('Adresse à Paris').fill('12 rue des Fleurs')
-    await page.getByLabel('Code postal').fill('75011')
-    await page.getByLabel('Date de livraison').fill(future())
+    await expect(page.getByRole('button', { name: 'Envoyer la commande' })).toBeDisabled()
+    await enterRecipient(page, 'Camille Test')
+    await expect(page.getByRole('dialog')).toContainText('Camille Test')
+    await expect(page.getByLabel('Nom du destinataire')).toHaveCount(0)
     await page.getByRole('radio', { name: 'Après-midi' }).check()
     await page.getByRole('checkbox', { name: 'Garder la surprise' }).check()
-    await expect(page.getByLabel(/Un mot à glisser/)).toHaveValue(note)
-    await capture(page, 'tige_full_shop_checkout_390.png')
+    await page.getByRole('checkbox', { name: 'Appeler avant l’arrivée' }).check()
+    await page.getByLabel('Téléphone du destinataire').fill('06 39 98 00 01')
+    await expect(page.getByRole('dialog')).toContainText(note)
+    await page.getByRole('button', { name: 'Modifier le message' }).click()
+    await expect(page.getByRole('button', { name: 'Envoyer la commande' })).toBeDisabled()
+    await page.getByRole('button', { name: 'Léger' }).click()
+    await expect(page.getByText('Commencez par un surnom', { exact: false })).toBeVisible()
+    await expect(page.getByLabel('Votre message')).toHaveValue(note)
+    await capture(page, 'tige_checkout_carte_mobile_390.png')
+    const updatedNote = `${note} À très vite.`
+    await page.getByLabel('Votre message').fill(updatedNote)
+    await page.getByRole('button', { name: 'Enregistrer la carte' }).click()
+    await page.getByRole('dialog').evaluate((element) => { element.scrollTop = 0 })
+    await capture(page, 'tige_checkout_livraison_mobile_390.png')
     const [orderResponse] = await Promise.all([
       page.waitForResponse((response) => response.url().endsWith('/api/shop/orders') && response.request().method() === 'POST'),
       page.getByRole('button', { name: 'Envoyer la commande' }).click(),
     ])
     expect(orderResponse.status()).toBe(201)
     const { order } = await orderResponse.json()
-    expect(order.delivery).toMatchObject({ deliveryWindow: 'afternoon', surprise: true, note })
+    expect(order.delivery).toMatchObject({ deliveryWindow: 'afternoon', surprise: true, callBeforeArrival: true, phone: '+33639980001', note: updatedNote })
     await expect(page.getByRole('dialog')).toContainText('Commande de démonstration reçue')
     await page.getByRole('button', { name: 'Retour aux fleurs' }).click()
     const atelier = await browser.newContext({ baseURL })
@@ -266,3 +285,125 @@ test('desktop: a cross-tab add-on limit does not silently add an incomplete gift
   await expect(page.getByRole('dialog').getByRole('listitem')).toHaveCount(1)
   await expect(page.getByRole('dialog')).not.toContainText('Rose poudré')
 })
+
+for (const width of [320, 768, 1024, 1440]) {
+  test(`checkout at ${width}px: edit recipient, review totals, return from basket and keep preferences`, async ({ page, browser, baseURL }, testInfo) => {
+    await page.setViewportSize({ width, height: width === 320 ? 720 : width === 1024 ? 768 : width === 1440 ? 900 : 1024 })
+    const register = await page.request.post('/api/shop/register', { headers: { origin: baseURL! }, data: {
+      name: 'Lou Démo', email: `checkout-${randomUUID()}@example.test`, password: 'order-fixture-petals-only',
+    } })
+    expect(register.ok()).toBe(true)
+    await page.goto('/fleurs')
+    await page.getByRole('button', { name: 'Composer Rose poudré' }).click()
+    await page.getByRole('radio', { name: /Généreux/ }).check()
+    await page.getByRole('checkbox', { name: 'Ajouter Six macarons au bouquet' }).check()
+    await page.getByRole('button', { name: 'Écrire une carte' }).click()
+    await page.getByLabel('Votre message').fill('Merci pour toutes ces belles journées.')
+    await page.getByRole('button', { name: 'Enregistrer la carte' }).click()
+    await page.getByRole('button', { name: 'Ajouter au panier', exact: true }).click()
+    await page.getByRole('button', { name: 'Continuer vers la livraison' }).click()
+    await enterRecipient(page, 'Lou Démo')
+    await page.getByRole('button', { name: 'Modifier le destinataire' }).click()
+    await page.getByLabel('Adresse à Paris').fill('28 rue des Fleurs')
+    await page.getByRole('button', { name: 'Enregistrer le destinataire' }).click()
+    await page.getByRole('radio', { name: 'Matin', exact: true }).check()
+    await page.getByRole('checkbox', { name: 'Garder la surprise' }).check()
+    await page.getByRole('checkbox', { name: 'Appeler avant l’arrivée' }).check()
+    await page.getByRole('checkbox', { name: 'Photo avant livraison' }).check()
+    await page.getByLabel('Téléphone du destinataire').fill('06 39 98 00 02')
+    await page.getByRole('button', { name: 'Retour au panier' }).click()
+    await expect(page.getByRole('dialog', { name: 'Votre panier' })).toBeVisible()
+    await page.getByRole('button', { name: 'Continuer vers la livraison' }).click()
+    const checkout = page.getByRole('dialog', { name: 'Livraison et paiement' })
+    await expect(checkout).toContainText('28 rue des Fleurs')
+    await expect(checkout).toContainText('il n’est pas réservé')
+    await expect(page.getByRole('radio', { name: 'Matin', exact: true })).toBeChecked()
+    await expect(page.getByLabel('Téléphone du destinataire')).toHaveValue('06 39 98 00 02')
+    const summary = checkout.getByRole('region', { name: 'Récapitulatif' })
+    await expect(summary).toContainText('Rose poudré — Généreux')
+    await expect(summary).toContainText('Six macarons')
+    await expect(summary).toContainText('Carte personnalisée')
+    await expect(summary).toContainText(/91\s*€/u)
+    await expect(checkout.getByRole('button', { name: 'Envoyer la commande' })).toBeInViewport()
+    await expect.poll(() => checkout.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    const columns = await checkout.locator('.tige-checkout-flow').evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)
+    expect(columns).toBe(width >= 740 ? 2 : 1)
+    if (width >= 740) {
+      const bounds = await checkout.boundingBox()
+      expect(bounds!.width).toBeGreaterThan(670)
+      expect(Math.abs(bounds!.x - (width - bounds!.width) / 2)).toBeLessThan(2)
+    }
+    if (width === 768) {
+      await expect(checkout.getByRole('checkbox', { name: 'Photo avant livraison' })).toBeChecked()
+      await capture(page, 'tige_checkout_livraison_tablette_768.png')
+      const [response] = await Promise.all([
+        page.waitForResponse((response) => response.url().endsWith('/api/shop/orders') && response.request().method() === 'POST'),
+        checkout.getByRole('button', { name: 'Envoyer la commande' }).click(),
+      ])
+      expect(response.status()).toBe(201)
+      const { order } = await response.json()
+      expect(order).toMatchObject({ total: 9100,
+        delivery: { postalCode: '75011', deliveryWindow: 'morning', phone: '+33639980002', photoRequested: true } })
+      await expect(page.getByRole('dialog', { name: 'Merci !' })).toContainText('Aucun paiement ni livraison.')
+      await page.getByRole('button', { name: 'Retour aux fleurs' }).click()
+      await page.getByRole('navigation', { name: 'Raccourcis boutique' }).getByRole('button', { name: 'Commandes', exact: true }).click()
+      const customerReview = page.getByRole('region', { name: 'Photo du bouquet' })
+      await expect(customerReview).toContainText('En attente de la photo')
+
+      const atelier = await browser.newContext({ baseURL, viewport: { width: 1440, height: 1000 } })
+      try {
+        const headers = { origin: baseURL! }
+        const login = await atelier.request.post('/api/shop/admin/login', { headers, data: { password: String(testInfo.config.metadata.adminCredential) } })
+        expect(login.ok()).toBe(true)
+        const orderPath = `/api/shop/admin/orders/${order.id}`
+        for (const status of ['confirmed', 'preparing']) {
+          expect((await atelier.request.patch(orderPath, { headers, data: { status } })).ok()).toBe(true)
+        }
+        expect((await atelier.request.patch(orderPath, { headers, data: { status: 'out_for_delivery' } })).status()).toBe(409)
+        const adminPage = await atelier.newPage()
+        await adminPage.goto('/adminsssss')
+        await adminPage.getByRole('navigation', { name: 'Navigation de l’atelier' }).getByRole('button', { name: 'Commandes' }).click()
+        const reference = order.id.split('-')[0].toUpperCase()
+        await adminPage.getByRole('row', { name: new RegExp(reference, 'i') }).getByRole('button', { name: /Afficher les détails/ }).click()
+        await expect(adminPage.getByText(/\+33639980002/).first()).toBeVisible()
+        const bytes = await page.evaluate(async () => {
+          const bitmap = await createImageBitmap(await (await fetch('/images/fleurs/peonies.webp')).blob())
+          const canvas = document.createElement('canvas')
+          canvas.width = bitmap.width
+          canvas.height = bitmap.height
+          canvas.getContext('2d')!.drawImage(bitmap, 0, 0)
+          bitmap.close()
+          const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.8))
+          return Array.from(new Uint8Array(await blob!.arrayBuffer()))
+        })
+        const demoPhoto = {
+          name: 'bouquet-de-demonstration.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(bytes),
+        }
+        await adminPage.getByLabel('Choisir une photo', { exact: true }).setInputFiles(demoPhoto)
+        await adminPage.getByRole('button', { name: 'Envoyer la photo au client' }).click()
+        await expect(adminPage.getByText('En attente de validation', { exact: true })).toBeVisible()
+        await page.getByRole('dialog').getByRole('button', { name: 'Fermer' }).click()
+        await page.getByRole('navigation', { name: 'Raccourcis boutique' }).getByRole('button', { name: 'Commandes', exact: true }).click()
+        await customerReview.getByRole('img').evaluate((image: HTMLImageElement) => image.decode())
+        await expect(customerReview.getByRole('button', { name: 'Valider la photo' })).toBeEnabled()
+        await customerReview.getByRole('heading', { name: 'Photo du bouquet' }).evaluate((element) => element.scrollIntoView({ block: 'center' }))
+        await capture(page, 'tige_checkout_photo_privee_tablette_768.png')
+        await customerReview.getByRole('button', { name: 'Demander une retouche' }).click()
+        await customerReview.getByRole('button', { name: 'Confirmer la demande' }).click()
+        await expect(customerReview).toContainText('Retouche demandée')
+        await adminPage.getByRole('button', { name: 'Actualiser', exact: true }).click()
+        await expect(adminPage.getByText('Retouche demandée', { exact: true })).toBeVisible()
+        await adminPage.getByLabel('Choisir une nouvelle photo', { exact: true }).setInputFiles(demoPhoto)
+        await adminPage.getByRole('button', { name: 'Envoyer la photo au client' }).click()
+        await expect(adminPage.getByText('En attente de validation', { exact: true })).toBeVisible()
+        await page.getByRole('dialog').getByRole('button', { name: 'Fermer' }).click()
+        await page.getByRole('navigation', { name: 'Raccourcis boutique' }).getByRole('button', { name: 'Commandes', exact: true }).click()
+        await expect(customerReview.getByRole('button', { name: 'Demander une retouche' })).toHaveCount(0)
+        await customerReview.getByRole('button', { name: 'Valider la photo' }).click()
+        await expect(customerReview).toContainText('Photo validée')
+        expect((await atelier.request.patch(orderPath, { headers, data: { status: 'out_for_delivery' } })).ok()).toBe(true)
+      } finally { await atelier.close() }
+    }
+  })
+}

@@ -326,6 +326,21 @@ body:has(> #root > .shop-admin) { margin: 0; }
 .shop-admin .sa-order-detail :is(p, ul) + h3 { margin-top: .5rem; }
 .shop-admin .sa-order-detail p, .shop-admin .sa-order-detail li { overflow-wrap: anywhere; font-size: .76rem; }
 .shop-admin .sa-order-detail ul { padding-left: 1rem; }
+.shop-admin .sa-delivery-call {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  align-items: flex-start;
+  gap: .35rem;
+  margin-block: .4rem;
+  padding: .35rem .5rem;
+  border-radius: .35rem;
+  background: var(--sa-lilac);
+  color: var(--sa-lilac-ink);
+}
+.shop-admin .sa-delivery-call svg { margin-top: .13rem; }
+.shop-admin .sa-delivery-call a, .shop-admin .sa-delivery-call > span > span { display: block; }
+.shop-admin .sa-delivery-call a { color: inherit; text-underline-offset: .15em; }
 .shop-admin .sa-detail-form { padding: .35rem .7rem .55rem; }
 .shop-admin .sa-prose { white-space: pre-wrap; }
 .shop-admin .sa-inline-form { display: flex; align-items: end; gap: .45rem; }

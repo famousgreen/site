@@ -179,13 +179,12 @@ h1, h2, h3, p, figure { margin: 0; }
 .tige-bouquet-extras label > strong { white-space: nowrap; }
 .tige-bouquet-extras img { object-fit: cover; border-radius: 8px; }
 .tige-bouquet-extras input { width: 17px; height: 17px; accent-color: var(--accent); }
-.tige-card-writer { margin-block: 12px; }
+.tige-bouquet-sheet .tige-card-writer { margin-block: 12px; }
 .tige-option-button { display: inline-flex; gap: 8px; align-items: center; justify-content: center; padding: 7px 12px; min-height: 44px; border: 1px solid var(--line); border-radius: 100px; background: var(--green); font-size: 12px; font-weight: 690; }
 .tige-option-button:hover { border-color: var(--accent); }
 .tige-bouquet-actions { position: sticky; z-index: 1; bottom: 0; display: flex; align-items: center; gap: 8px; margin-inline: -20px; padding: 9px 20px max(9px, env(safe-area-inset-bottom)); background: var(--paper); border-top: 1px solid var(--line); box-shadow: 0 -7px 21px #213c2410; }
 .tige-bouquet-actions .tige-option-button { flex: none; background: var(--surface); }
 .tige-bouquet-actions .tige-button { justify-content: center; }
-.tige-checkout .tige-checkout-submit { position: sticky; bottom: max(10px, env(safe-area-inset-bottom)); z-index: 1; box-shadow: 0 6px 18px #213c2437; border-color: var(--ink); }
 .tige-notification-list > p { margin-block: 9px 15px; }
 .tige-notification-list ul { display: grid; gap: 7px; list-style: none; padding: 0; }
 .tige-notification-list li { display: flex; align-items: center; gap: 9px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }

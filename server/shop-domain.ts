@@ -1,4 +1,5 @@
 import { isShopDeliveryWindow, shopProducts } from '../src/shop-catalog.js'
+import { photoReviewView } from './shop-photo-review.js'
 import { date, fail, integer, normalizedEmail, record, safeId, text } from './shop-security.js'
 import type { Customer, Delivery, Ingredient, OrderStatus, ShopCard, ShopOrder, ShopProduct, ShopState, StockItem } from './shop-store.js'
 
@@ -153,9 +154,21 @@ export const placeItems = (input: unknown) => {
   return [...quantities].sort(([a], [b]) => a.localeCompare(b))
 }
 
+const deliveryPhone = (value: unknown) => {
+  const formatted = text(value, 1, 40, 'delivery phone')
+  if (!/^\+?\d[\d .\u00a0\u202f-]*\d$/.test(formatted)) return fail(400, 'Invalid delivery phone')
+  const compact = formatted.replace(/[ .\u00a0\u202f-]/g, '')
+  const normalized = compact.startsWith('00') ? `+${compact.slice(2)}`
+    : /^0[1-9]\d{8}$/.test(compact) ? `+33${compact.slice(1)}` : compact
+  const valid = normalized.startsWith('+33')
+    ? /^\+33[1-9]\d{8}$/.test(normalized)
+    : /^\+[1-9]\d{7,14}$/.test(normalized)
+  return valid ? normalized : fail(400, 'Invalid delivery phone')
+}
+
 export const deliveryFields = (input: unknown): Delivery => {
   const delivery = record(input)
-  const { address, city, date: day, note, email, deliveryWindow, surprise } = delivery
+  const { address, city, date: day, note, email, deliveryWindow, surprise, callBeforeArrival, phone, photoRequested } = delivery
   const recipient = delivery.recipient ?? delivery.name
   const postalCode = delivery.postalCode ?? delivery.postcode
   const postcode = text(postalCode, 5, 5, 'Paris postal code')
@@ -163,6 +176,8 @@ export const deliveryFields = (input: unknown): Delivery => {
   if (city !== undefined && text(city, 1, 50, 'delivery city').toLowerCase() !== 'paris') return fail(400, 'Delivery is only available in Paris')
   if (deliveryWindow !== undefined && !isShopDeliveryWindow(deliveryWindow)) return fail(400, 'Invalid delivery window')
   if (surprise !== undefined && typeof surprise !== 'boolean') return fail(400, 'Invalid surprise preference')
+  if (callBeforeArrival !== undefined && typeof callBeforeArrival !== 'boolean') return fail(400, 'Invalid call preference')
+  if (photoRequested !== undefined && typeof photoRequested !== 'boolean') return fail(400, 'Invalid photo preference')
   // A retry can legitimately happen after the original delivery date; validate
   // that it's not in the past only when first creating the order.
   const deliveryDate = day === undefined || day === '' ? '' : date(day, '0001-01-01')
@@ -178,30 +193,44 @@ export const deliveryFields = (input: unknown): Delivery => {
     ...(email === undefined ? {} : { email: normalizedEmail(email) }),
     ...(deliveryWindow === undefined ? {} : { deliveryWindow }),
     ...(surprise === true ? { surprise: true } : {}),
+    ...(callBeforeArrival === true ? { callBeforeArrival: true, phone: deliveryPhone(phone) } : {}),
+    ...(photoRequested === true ? { photoRequested: true } : {}),
   }
 }
 
 export const orderLines = (state: ShopState, seed: ReturnType<typeof seedCatalog>, quantities: [string, number][]) => {
   const products = catalogProducts(state, seed)
   const ingredients = new Map<string, number>()
+  let hasBouquet = false
   const items = quantities.map(([productId, quantity]) => {
     const product = products.find((candidate) => candidate.id === productId && candidate.active !== false)
     if (!product) return fail(409, 'An item is no longer available')
+    if (product.category === 'classic' || product.category === 'exotic') hasBouquet = true
     for (const ingredient of product.bom) {
       ingredients.set(ingredient.sku, (ingredients.get(ingredient.sku) ?? 0) + ingredient.quantity * quantity)
     }
     return { productId, name: product.name, quantity, unitPrice: product.price }
   })
-  return { items, ingredients: [...ingredients].map(([sku, quantity]) => ({ sku, quantity })) }
+  return { items, ingredients: [...ingredients].map(([sku, quantity]) => ({ sku, quantity })), hasBouquet }
 }
 
 export const customerView = ({ id, name, email, status, createdAt, loyaltyPoints, emailVerifiedAt, password, identities }: Customer) =>
   ({ id, name, email, status, createdAt, loyaltyPoints, emailVerified: Boolean(emailVerifiedAt), hasPassword: Boolean(password),
     providers: identities?.map(({ provider }) => provider) ?? [] })
 
-export const orderView = (order: ShopOrder) => {
-  const { id, mode, status, paymentStatus, items, subtotal, deliveryFee, total, currency, delivery, history, loyaltyPoints, createdAt } = order
-  return { id, mode, status, paymentStatus, items, subtotal, deliveryFee, total, currency, delivery, history, loyaltyPoints, createdAt }
+export const orderView = (order: ShopOrder, photoEnabled = false, now = 0) => {
+  const { id, mode, status, paymentStatus, items, subtotal, deliveryFee, total, currency, history, loyaltyPoints, createdAt } = order
+  const { phone, callBeforeArrival, photoRequested, ...delivery } = order.delivery
+  const photoReview = photoReviewView(order, now, photoEnabled)
+  return {
+    id, mode, status, paymentStatus, items, subtotal, deliveryFee, total, currency, history, loyaltyPoints, createdAt,
+    delivery: {
+      ...delivery,
+      ...(callBeforeArrival === true && phone ? { callBeforeArrival, phone } : {}),
+      ...(photoRequested === true ? { photoRequested } : {}),
+    },
+    ...(photoReview ? { photoReview } : {}),
+  }
 }
 
 export const orderTransitions: Record<OrderStatus, readonly OrderStatus[]> = {

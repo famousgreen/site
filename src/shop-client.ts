@@ -54,6 +54,8 @@ const shopErrors: Record<string, string> = {
   'Invalid delivery date': 'Vérifiez la date de livraison.',
   'Too many authentication attempts': 'Trop de tentatives. Réessayez dans quelques minutes.',
   'Invalid delivery postcode': 'Choisissez un code postal de Paris.',
+  'Invalid delivery phone': 'Vérifiez le numéro de téléphone du destinataire.',
+  'Photo review is unavailable': 'La photo avant livraison n’est plus disponible pour ce panier. Vérifiez le récapitulatif avant de réessayer.',
   'Invalid or expired verification code': 'Ce code est incorrect ou expiré. Demandez un nouveau code si nécessaire.',
   'Verification code was recently sent': 'Un code vient d’être demandé. Attendez une minute avant de réessayer.',
   'Verification email could not be sent': 'Le code n’a pas pu être envoyé pour le moment. Réessayez bientôt.',

@@ -26,6 +26,8 @@ export default defineConfig({
       SHOP_PUBLIC_ORIGIN: baseURL,
       SHOP_ADMIN_CREDENTIAL: adminCredential,
       SHOP_STORE_PATH: storePath,
+      SHOP_PHOTO_REVIEW_ENABLED: '1',
+      SHOP_DEMO_PHOTO_REVIEW_ENABLED: '1',
       SHOP_TELEGRAM_BOT_TOKEN: '',
       SHOP_TELEGRAM_CHAT_ID: '',
       SHOP_RESEND_API_KEY: '',

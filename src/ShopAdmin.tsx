@@ -2,9 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import {
   ArrowRight, BarChart3, Boxes, ChevronDown, ChevronUp, CircleAlert, CircleCheck,
-  Eye, EyeOff, Flower2, Leaf, LockKeyhole, LogOut, Package, RefreshCw, Search,
+  Eye, EyeOff, Flower2, Leaf, LockKeyhole, LogOut, Package, Phone, RefreshCw, Search,
   ShoppingBag, UsersRound, Volume2, VolumeX, Plus, Trash2,
 } from 'lucide-react'
+import { AdminOrderPhoto } from './ShopOrderPhoto'
+import type { OrderPhotoReviewView } from './ShopOrderPhoto'
 import { isShopDeliveryWindow, shopDeliveryWindows } from './shop-catalog'
 import type { ShopDeliveryWindow } from './shop-catalog'
 import './shop-admin.css'
@@ -47,9 +49,10 @@ type AdminOrder = {
   items: { productId: string; name: string; quantity: number; unitPrice: number }[]
   delivery: {
     recipient?: string; address?: string; postalCode?: string; city?: string; date?: string; note?: string
-    deliveryWindow?: ShopDeliveryWindow; surprise?: true
+    deliveryWindow?: ShopDeliveryWindow; surprise?: true; callBeforeArrival?: true; phone?: string
   }
   history?: { status: OrderStatus; at: string }[]
+  photoReview?: OrderPhotoReviewView
 }
 type AdminCustomer = { id: string; name: string; email: string; status: CustomerStatus; loyaltyPoints: number }
 type StockItem = { sku: string; name: string; quantity: number }
@@ -58,8 +61,12 @@ type Product = {
   label: string; active?: boolean; bom: { sku: string; quantity: number }[]
 }
 type Card = { id: string; title: string; description: string; image: string; label?: string; href?: string; active?: boolean }
-type AdminData = { orders: AdminOrder[]; customers: AdminCustomer[]; stock: StockItem[]; products: Product[]; cards: Card[] }
+type AdminData = {
+  orders: AdminOrder[]; customers: AdminCustomer[]; stock: StockItem[]; products: Product[]; cards: Card[]
+  photoReviewModes?: AdminOrder['mode'][]
+}
 type Change = (path: string, fields: object, success: string) => Promise<boolean>
+type ChangePhoto = (orderId: string, action: File | 'decline') => Promise<boolean>
 type Session = 'checking' | 'sign-in' | 'signed-in' | 'sign-out-failed'
 type Section = 'overview' | 'orders' | 'stock' | 'catalog'
 
@@ -73,6 +80,8 @@ const SECTION_KEYS = Object.keys(SECTIONS) as Section[]
 const STATUS_KEYS = Object.keys(ORDER_STATUSES) as OrderStatus[]
 const POLL_MS = 15_000
 const REQUEST_TIMEOUT_MS = 12_000
+const PHOTO_TYPES = ['image/jpeg', 'image/png'] as const
+const PHOTO_MAX_BYTES = 2 * 1024 * 1024
 const PARIS = 'Europe/Paris'
 const number = new Intl.NumberFormat('fr-FR')
 const price = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' })
@@ -110,14 +119,15 @@ class AdminRequestError extends Error {
 
 async function adminRequest<T>(path = '', options: { method?: string; body?: object; signal?: AbortSignal } = {}): Promise<T> {
   const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+  const file = options.body instanceof File ? options.body : undefined
   const response = await fetch(`/api/shop/admin${path}`, {
     method: options.method ?? 'GET',
     credentials: 'same-origin',
     cache: 'no-store',
     signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
     ...(options.body === undefined ? {} : {
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(options.body),
+      headers: { 'Content-Type': file?.type ?? 'application/json' },
+      body: file ?? JSON.stringify(options.body),
     }),
   })
   if (!response.ok) throw new AdminRequestError(response.status)
@@ -313,6 +323,7 @@ function Overview({ data, onOrders, onStock }: { data: AdminData; onOrders: () =
 }
 
 function OrderDetail({ order, customer }: { order: AdminOrder; customer?: AdminCustomer }) {
+  const phone = order.delivery.callBeforeArrival === true ? order.delivery.phone : undefined
   return <div className="sa-order-detail">
     <div><h3>Articles</h3><ul>{order.items.map((item) => <li key={item.productId}>{item.quantity} × {item.name} · {euros(item.unitPrice)} l’unité</li>)}</ul>
       <p>{PAYMENT_LABELS[order.paymentStatus] ?? order.paymentStatus}</p>
@@ -327,6 +338,12 @@ function OrderDetail({ order, customer }: { order: AdminOrder; customer?: AdminC
       {order.delivery.date && <p>{formatDate(order.delivery.date)}</p>}
       {isShopDeliveryWindow(order.delivery.deliveryWindow) && <p><strong>Créneau souhaité :</strong> {shopDeliveryWindows[order.delivery.deliveryWindow]} (à confirmer par l’atelier)</p>}
       {order.delivery.surprise === true && <p><strong>Consigne surprise :</strong> ne pas joindre de prix au bouquet.</p>}
+      {phone && <p className="sa-delivery-call">
+        <Phone size={15} aria-hidden="true" />
+        <span><strong>Appeler avant l’arrivée</strong>
+          {/^\+[1-9]\d{7,14}$/.test(phone) ? <a href={`tel:${phone}`}>{phone}</a> : <span>{phone}</span>}
+        </span>
+      </p>}
       {order.delivery.note && <p className="sa-prose">{order.delivery.note}</p>}
     </div>
     <div><h3>Client</h3>
@@ -336,13 +353,19 @@ function OrderDetail({ order, customer }: { order: AdminOrder; customer?: AdminC
   </div>
 }
 
-function OrderRows({ order, customer, busy, change }: {
-  order: AdminOrder; customer?: AdminCustomer; busy: boolean; change: Change
+function OrderRows({ order, customer, busy, change, changePhoto, photoEnabled }: {
+  order: AdminOrder; customer?: AdminCustomer; busy: boolean; change: Change; changePhoto: ChangePhoto; photoEnabled: boolean
 }) {
   const [expanded, setExpanded] = useState(false)
   const [draft, setDraft] = useState<{ from: OrderStatus; next: OrderStatus } | null>(null)
-  const allowed = (ORDER_TRANSITIONS[order.status] ?? []).filter((status) =>
+  const photo = order.photoReview
+  const photoHold = photo?.status === 'awaiting_photo' || photo?.status === 'pending' || photo?.status === 'changes_requested'
+  const readyForPhoto = (order.status === 'confirmed' || order.status === 'preparing')
+    && (order.mode === 'stripe' ? order.paymentStatus === 'paid' : order.paymentStatus === order.mode)
+  const baseAllowed = (ORDER_TRANSITIONS[order.status] ?? []).filter((status) =>
     order.mode !== 'stripe' || (order.paymentStatus === 'paid' && status !== 'cancelled'))
+  const allowed = baseAllowed.filter((status) => !photoHold || (status !== 'out_for_delivery' && status !== 'delivered'))
+  const deliveryOnHold = photoHold && allowed.length !== baseAllowed.length
   const next = draft?.from === order.status && allowed.includes(draft.next) ? draft.next : order.status
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -362,6 +385,10 @@ function OrderRows({ order, customer, busy, change }: {
     </tr>
     {expanded && <tr><td className="sa-detail-cell" colSpan={5}>
       <OrderDetail order={order} customer={customer} />
+      {photo && <AdminOrderPhoto {...photo} orderId={order.id} busy={busy}
+        canUpload={photoEnabled && readyForPhoto && (photo.status === 'awaiting_photo' || photo.status === 'changes_requested')}
+        canDecline={readyForPhoto && photo.status === 'awaiting_photo'} onDecline={() => changePhoto(order.id, 'decline')}
+        acceptedTypes={PHOTO_TYPES} maxBytes={PHOTO_MAX_BYTES} onUpload={(file) => changePhoto(order.id, file)} />}
       {allowed.length ? <form className="sa-inline-form sa-detail-form" onSubmit={(event) => void submit(event)}>
         <label className="sa-field">Nouveau statut
           <select className="sa-control" value={next} onChange={(event) => setDraft({ from: order.status, next: event.currentTarget.value as OrderStatus })}>
@@ -369,10 +396,13 @@ function OrderRows({ order, customer, busy, change }: {
           </select>
         </label>
         <button className="sa-button" type="submit" disabled={busy || next === order.status}>Mettre à jour</button>
-      </form> : <p className="sa-muted sa-small sa-detail-form">
+      </form> : !deliveryOnHold && <p className="sa-muted sa-small sa-detail-form">
         {order.mode === 'stripe' && order.paymentStatus === 'pending'
           ? 'En attente de la confirmation du paiement Stripe.' : 'Aucun changement de statut disponible.'}
       </p>}
+      {deliveryOnHold && <p className="sa-muted sa-small sa-detail-form">{photo?.status === 'awaiting_photo'
+        ? 'Ajoutez une photo ou confirmez que la livraison se fera sans photo.'
+        : 'Attendez la validation de la photo ou la fin du délai avant de passer en livraison.'}</p>}
     </td></tr>}
   </>
 }
@@ -401,7 +431,7 @@ function CustomerRow({ customer, busy, change }: { customer: AdminCustomer; busy
   </tr>
 }
 
-function Orders({ data, busy, change }: { data: AdminData; busy: boolean; change: Change }) {
+function Orders({ data, busy, change, changePhoto }: { data: AdminData; busy: boolean; change: Change; changePhoto: ChangePhoto }) {
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('')
   const needle = search.trim().toLocaleLowerCase('fr')
@@ -431,7 +461,8 @@ function Orders({ data, busy, change }: { data: AdminData; busy: boolean; change
       </div>
       {orders.length ? <div className="sa-table-wrap"><table className="sa-table sa-table--orders">
         <thead><tr><th scope="col">Commande</th><th scope="col">Client</th><th scope="col">Total</th><th scope="col">Statut</th><th scope="col"><span className="sa-sr-only">Détails</span></th></tr></thead>
-        <tbody>{orders.map((order) => <OrderRows key={order.id} order={order} customer={customers.get(order.customerId)} busy={busy} change={change} />)}</tbody>
+        <tbody>{orders.map((order) => <OrderRows key={order.id} order={order} customer={customers.get(order.customerId)} busy={busy}
+          change={change} changePhoto={changePhoto} photoEnabled={data.photoReviewModes?.includes(order.mode) ?? true} />)}</tbody>
       </table></div> : <Empty>{data.orders.length ? 'Aucune commande ne correspond aux filtres.' : 'Aucune commande pour le moment.'}</Empty>}
     </section>
     <section className="sa-panel" aria-labelledby="sa-crm-title">
@@ -873,6 +904,36 @@ export default function ShopAdmin() {
     }
   }
 
+  const changePhoto: ChangePhoto = async (orderId, action) => {
+    const controller = begin()
+    if (!controller) return false
+    const decline = action === 'decline'
+    try {
+      const { order } = await adminRequest<{ order: Partial<AdminOrder> }>(`${apiPath('orders', orderId)}/photo${decline ? '/decline' : ''}`, {
+        method: decline ? 'POST' : 'PUT', body: decline ? undefined : action, signal: controller.signal,
+      })
+      if (controller.signal.aborted) return false
+      setData((current) => current && {
+        ...current, orders: current.orders.map((item) => item.id === orderId ? { ...item, ...order } : item),
+      })
+      setSuccess(decline ? 'La demande de photo est close.' : 'La photo du bouquet est disponible dans le compte du client.')
+      await load('mutation')
+      return true
+    } catch (problem) {
+      if (controller.signal.aborted) return false
+      const status = httpStatus(problem)
+      if (status === 401) lock('sign-in', 'Votre session a expiré. Reconnectez-vous.')
+      else if (!decline && (status === 400 || status === 415 || status === 422)) setError('Impossible de lire ce fichier. Choisissez une photo dans un format accepté.')
+      else if (status === 413) setError('Ce fichier dépasse la taille maximale. Choisissez une photo plus légère.')
+      else if (status === 507) setError('Le stockage des photos est momentanément plein. Réessayez plus tard.')
+      else {
+        setError(updateError(problem))
+        if (status === 404 || status === 409) await load('mutation')
+      }
+      return false
+    } finally { finish(controller) }
+  }
+
   const toggleSound = async () => {
     if (audio.current) { stopSound(); return }
     let context: AudioContext | undefined
@@ -952,7 +1013,7 @@ export default function ShopAdmin() {
           </Notice>}
         </div>
         {section === 'overview' && <Overview data={data} onOrders={() => navigate('orders')} onStock={() => navigate('stock')} />}
-        {section === 'orders' && <Orders data={data} busy={busy} change={change} />}
+        {section === 'orders' && <Orders data={data} busy={busy} change={change} changePhoto={changePhoto} />}
         {section === 'stock' && <Stock data={data} busy={busy} change={change} />}
         {section === 'catalog' && <Catalog data={data} busy={busy} change={change} />}
       </main>
