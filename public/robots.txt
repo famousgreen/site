@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://hannachauvat.fr/sitemap.xml
+Sitemap: https://paris-photographer.apps.grok.bot/sitemap.xml

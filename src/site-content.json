@@ -1,0 +1,140 @@
+{
+  "defaultOrigin": "https://paris-photographer.apps.grok.bot",
+  "contactEmail": "hannachauvat@gmail.com",
+  "home": {
+    "title": "Hanna Chauvat, photographe à Paris et en Normandie",
+    "description": "Portraits individuels, séances de couple et de famille, reportages photo. Découvrez le travail de Hanna Chauvat à Paris et en Normandie.",
+    "lead": "Photographe à Paris et en Normandie : portraits individuels, séances de couple et de famille, reportages photo."
+  },
+  "notFound": {
+    "title": "Page introuvable | Hanna Chauvat",
+    "description": "Cette page n’existe pas. Retournez à l’accueil du site photographique Hanna Chauvat."
+  },
+  "services": [
+    {
+      "id": "individual",
+      "path": "/portrait-individuel",
+      "title": "Photographe de portrait à Paris et en Normandie | Hanna Chauvat",
+      "description": "Une séance de portrait individuel en extérieur avec Hanna Chauvat, à Paris ou en Normandie. Choisissez un format de 30 minutes ou d’une heure.",
+      "h1": "Séance photo de portrait individuel",
+      "intro": "Une séance pour vous voir autrement, ou simplement pour garder une image de vous aujourd’hui. À Paris ou en Normandie, je photographie au fil d’une promenade. On marche, on s’arrête quand la lumière ou un décor s’y prête, et je vous propose quelques gestes simples si vous ne savez pas quoi faire devant l’objectif.",
+      "sectionTitle": "Choisir son format",
+      "sectionBody": "Trente minutes pour aller à l’essentiel, ou une heure pour prendre le temps de varier les cadrages. Dites-moi si vous préférez des images douces, un portrait plus graphique ou une série qui mêle les deux.",
+      "cta": "Parler de mon portrait",
+      "photo": "individual-city",
+      "photoAlt": "Portrait en extérieur, promenade photographique",
+      "regionNote": "",
+      "quotePrep": "",
+      "links": [
+        { "href": "/blog/ou-faire-seance-photo-paris", "label": "Choisir un cadre à Paris" },
+        { "href": "/blog/lumiere-normandie-portrait", "label": "Comprendre la lumière en Normandie" }
+      ]
+    },
+    {
+      "id": "couple",
+      "path": "/photographe-couple-paris",
+      "title": "Photographe de couple à Paris | Hanna Chauvat",
+      "description": "Une séance photo de couple à Paris, comme une promenade à deux. Découvrez les formats proposés et parlez de votre projet avec Hanna Chauvat.",
+      "h1": "Séance photo de couple à Paris",
+      "intro": "Vous n’avez pas besoin d’une occasion particulière pour faire des photos à deux. On choisit un cadre où vous aurez envie de passer un moment ensemble. Je propose un début de promenade et quelques indications ; ensuite, je photographie aussi ce qui se passe entre les portraits : une main qu’on prend, une pause, un regard.",
+      "sectionTitle": "Choisir son format",
+      "sectionBody": "Vous pouvez choisir une séance courte ou prendre une heure pour alterner promenade et portraits. Avant de fixer la date, dites-moi quel genre de décor vous plaît.",
+      "cta": "Demander une séance à deux",
+      "photo": "couple-eiffel",
+      "photoAlt": "Séance photo de couple en extérieur",
+      "regionNote": "Vous envisagez la Normandie ? Indiquez-moi le lieu et la date souhaités dans votre demande.",
+      "quotePrep": "",
+      "links": [
+        { "href": "/blog/seance-photo-couple-paris", "label": "Préparer votre séance photo à deux" }
+      ]
+    },
+    {
+      "id": "family",
+      "path": "/photographe-famille",
+      "title": "Photographe de famille – séances photo | Hanna Chauvat",
+      "description": "Découvrez la séance photo de famille de Hanna Chauvat : des portraits ensemble et les petits moments entre deux, au rythme de votre famille.",
+      "h1": "Séance photo de famille",
+      "intro": "J’aime mêler les portraits où l’on est tous réunis et les images qui arrivent entre deux : une histoire qu’on raconte, une main serrée, un enfant qui entraîne les autres. On laisse de la place au mouvement et aux pauses. Nul besoin que tout le monde regarde l’objectif au même moment.",
+      "sectionTitle": "Préparer la séance",
+      "sectionBody": "Pour commencer, dites-moi qui sera là, ce que vous voulez retrouver dans ces images et où vous aimeriez vous retrouver.",
+      "cta": "Préparer une séance en famille",
+      "photo": "family-walk",
+      "photoAlt": "Séance photo de famille en promenade",
+      "regionNote": "",
+      "quotePrep": "",
+      "links": [
+        { "href": "/blog/ou-faire-seance-photo-paris", "label": "Choisir le lieu d’une séance à Paris" }
+      ]
+    },
+    {
+      "id": "reportage",
+      "path": "/reportage-photo-evenementiel",
+      "title": "Reportage photo événementiel | Hanna Chauvat",
+      "description": "Hanna Chauvat photographie vos événements privés ou professionnels. Présentez votre soirée ou votre projet pour définir le reportage et recevoir un devis.",
+      "h1": "Reportage photo pour vos événements",
+      "intro": "Une soirée, une présentation ou un événement privé : je photographie ce qui se passe, des temps forts aux échanges plus discrets. Des vues d’ensemble donnent une idée du lieu et de l’ambiance ; les images plus proches racontent les personnes et les détails.",
+      "sectionTitle": "Préparer le devis",
+      "sectionBody": "Indiquez-moi la date, le lieu et les moments à couvrir. Nous définirons ensemble le temps de présence et, si les photos doivent être diffusées, l’usage prévu.",
+      "cta": "Demander un devis reportage",
+      "photo": "",
+      "photoAlt": "",
+      "regionNote": "",
+      "quotePrep": "Le formulaire actuel recueille le nom, le type de séance, le contact et la date. Préparez le lieu et le programme pour la réponse ; ces précisions ne sont pas encore des champs du formulaire.",
+      "links": [
+        { "href": "/blog/mariage-intime-normandie", "label": "Lire : photographier un mariage intime" }
+      ]
+    }
+  ],
+  "legal": {
+    "mentions": {
+      "title": "Mentions légales | Hanna Chauvat",
+      "description": "Mentions légales du site photographique Hanna Chauvat.",
+      "h1": "Mentions légales",
+      "sections": [
+        {
+          "heading": "Données d’entreprise vérifiées",
+          "body": "Hanna KURAKOVA, entrepreneur individuel (EI), micro-entreprise. SIREN 928 126 069. SIRET 928 126 069 00014. Activités photographiques, APE 74.20Z. Immatriculée au Registre national des entreprises. Non inscrite au RCS."
+        },
+        {
+          "heading": "Attribution au site",
+          "body": "Le lien juridique entre le nom éditorial « Hanna Chauvat » et Hanna KURAKOVA n’est pas encore confirmé. Ces données ne sont donc pas présentées comme l’identité définitive de l’éditeur ou de la directrice de publication de ce site."
+        },
+        {
+          "heading": "Coordonnées et hébergement",
+          "body": "L’adresse complète autorisée, les contacts professionnels, la directrice de publication et l’identité complète de l’hébergeur sont en cours de confirmation. Ils ne sont pas affichés tant que leur exactitude et leur publication ne sont pas validées."
+        }
+      ]
+    },
+    "privacy": {
+      "title": "Politique de confidentialité | Hanna Chauvat",
+      "description": "Politique de confidentialité du formulaire de séance Hanna Chauvat.",
+      "h1": "Politique de confidentialité",
+      "sections": [
+        {
+          "heading": "Responsable du traitement",
+          "body": "Hanna KURAKOVA, entrepreneur individuel (EI), micro-entreprise. Les coordonnées postales et téléphoniques seront ajoutées après confirmation. Aucune donnée non vérifiée n’est publiée."
+        },
+        {
+          "heading": "Demandes de séance",
+          "body": "Le formulaire traite le nom, le moyen de contact, le type de séance et la date souhaitée afin de répondre à la demande, vérifier les disponibilités et préparer un devis. La base légale est l’exécution de mesures précontractuelles prises à votre demande. L’adresse e-mail du formulaire est celle du visiteur ; les demandes sont transmises par /api/booking vers Telegram, pas par mailto."
+        },
+        {
+          "heading": "Destinataires et Telegram",
+          "body": "Les données saisies sont accessibles à Hanna KURAKOVA. Le formulaire transmet aussi ces informations à Telegram, utilisé comme destinataire technique des demandes. Telegram applique sa propre politique de confidentialité et peut impliquer des traitements hors de l’Espace économique européen."
+        },
+        {
+          "heading": "Durée de conservation",
+          "body": "Sans contrat, les données sont supprimées au plus tard un an après le dernier échange. Les affirmations de conservation, y compris dans Telegram, restent celles de cette politique ; l’ajout d’un e-mail de contact ne les étend pas."
+        },
+        {
+          "heading": "Vos droits",
+          "body": "Pour exercer vos droits ou poser une question sur vos données, écrivez à hannachauvat@gmail.com. Vous pouvez également adresser une réclamation à la CNIL."
+        },
+        {
+          "heading": "Stockage local",
+          "body": "Le site n’utilise aucun cookie publicitaire ni outil de mesure d’audience. Le choix de langue est mémorisé dans localStorage. Ce stockage est nécessaire pour conserver la préférence demandée et ne suit pas la navigation sur d’autres sites."
+        }
+      ]
+    }
+  }
+}

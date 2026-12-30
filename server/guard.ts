@@ -61,9 +61,6 @@ export const clientIp = (headers: Headers): string | null => {
     return candidate && isIP(candidate) ? candidate : null
   }
 
-  const single = valid(headers.get('x-vercel-forwarded-for')) ?? valid(headers.get('cf-connecting-ip')) ?? valid(headers.get('x-real-ip'))
-  if (single) return single
-
   const chain = (headers.get('x-forwarded-for') ?? '').split(',').map((part) => part.trim()).filter(Boolean)
   const hops = Math.max(1, Math.floor(num('TRUSTED_PROXY_HOPS', 1)))
   return valid(chain[chain.length - hops])

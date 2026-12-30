@@ -1,3 +1,5 @@
+import { CONTACT_EMAIL } from './site'
+
 export type OptionalLegalField =
   | { status: 'confirmed'; value: string }
   | { status: 'pending'; internalKey: 'publisherAddress' | 'professionalEmail' | 'professionalPhone' | 'hostIdentity' | 'privacyEmail' }
@@ -35,5 +37,5 @@ export const legalCompany: LegalCompanyData = {
   email: { status: 'pending', internalKey: 'professionalEmail' },
   phone: { status: 'pending', internalKey: 'professionalPhone' },
   host: { status: 'pending', internalKey: 'hostIdentity' },
-  privacyEmail: { status: 'pending', internalKey: 'privacyEmail' },
+  privacyEmail: { status: 'confirmed', value: CONTACT_EMAIL },
 }

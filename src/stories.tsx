@@ -222,7 +222,9 @@ export function Cases({ lang, onOpen }: { lang: Lang; onOpen: (id: StoryId) => v
           return (
             <li className={`case-card case-${index + 1}`} key={story.id}>
               <article>
-                <figure><Picture name={story.images[0]} alt="" /></figure>
+                <a className="case-cover" href={`#case/${story.id}`} onClick={(event) => { event.preventDefault(); onOpen(story.id) }}>
+                  <figure><Picture name={story.images[0]} alt={story.title} /></figure>
+                </a>
                 <p className="case-meta"><span>{String(index + 1).padStart(2, '0')}</span><span>{item.category}</span><span>{item.location}</span></p>
                 <h3><button className="case-open" type="button" aria-haspopup="dialog" onClick={() => onOpen(story.id)}>{story.title}</button></h3>
                 <div className="case-summary"><div><strong>{copy.cases.brief}</strong><p>{item.brief}</p></div><div><strong>{copy.cases.realization}</strong><p>{item.realization}</p></div></div>

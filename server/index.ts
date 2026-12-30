@@ -36,10 +36,43 @@ const sendJson = (response: ServerResponse, status: number, body: object) => {
   response.end(JSON.stringify(body))
 }
 
+const contentTypes: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.avif': 'image/avif',
+  '.xml': 'application/xml; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+  '.woff2': 'font/woff2',
+}
+
+const sendFile = (response: ServerResponse, filePath: string, status = 200) => {
+  const extension = path.extname(filePath)
+  response.writeHead(status, { 'Content-Type': contentTypes[extension] ?? 'application/octet-stream' })
+  const stream = createReadStream(filePath)
+  stream.on('error', () => {
+    if (!response.headersSent) sendJson(response, 404, { error: 'Not found' })
+    else response.destroy()
+  })
+  stream.pipe(response)
+}
+
+const sendNotFound = (response: ServerResponse) => {
+  const notFoundPage = path.join(dist, '404.html')
+  sendFile(response, notFoundPage, 404)
+}
+
 const serveStatic = async (request: IncomingMessage, response: ServerResponse) => {
   let requestPath: string
+  let search = ''
   try {
-    requestPath = decodeURIComponent(new URL(request.url ?? '/', 'http://localhost').pathname)
+    const url = new URL(request.url ?? '/', 'http://localhost')
+    requestPath = decodeURIComponent(url.pathname)
+    search = url.search
   } catch {
     sendJson(response, 400, { error: 'Bad request' })
     return
@@ -48,39 +81,26 @@ const serveStatic = async (request: IncomingMessage, response: ServerResponse) =
     sendJson(response, 400, { error: 'Bad request' })
     return
   }
+  if (requestPath !== '/' && requestPath.endsWith('/')) {
+    response.writeHead(301, { Location: `${requestPath.slice(0, -1)}${search}` })
+    response.end()
+    return
+  }
+
   const candidate = path.resolve(dist, `.${requestPath}`)
-  const safeCandidate = candidate.startsWith(`${dist}${path.sep}`) ? candidate : path.join(dist, 'index.html')
+  if (!candidate.startsWith(`${dist}${path.sep}`) && candidate !== dist) {
+    sendNotFound(response)
+    return
+  }
 
-  let filePath = safeCandidate
   try {
-    const fileStat = await stat(filePath)
-    if (fileStat.isDirectory()) filePath = path.join(filePath, 'index.html')
+    const fileStat = await stat(candidate)
+    const filePath = fileStat.isDirectory() ? path.join(candidate, 'index.html') : candidate
+    if (fileStat.isDirectory()) await stat(filePath)
+    sendFile(response, filePath)
   } catch {
-    filePath = path.join(dist, 'index.html')
+    sendNotFound(response)
   }
-
-  const extension = path.extname(filePath)
-  const contentTypes: Record<string, string> = {
-    '.html': 'text/html; charset=utf-8',
-    '.js': 'text/javascript; charset=utf-8',
-    '.css': 'text/css; charset=utf-8',
-    '.svg': 'image/svg+xml',
-    '.png': 'image/png',
-    '.jpg': 'image/jpeg',
-    '.webp': 'image/webp',
-    '.avif': 'image/avif',
-    '.xml': 'application/xml; charset=utf-8',
-    '.txt': 'text/plain; charset=utf-8',
-    '.woff2': 'font/woff2',
-  }
-
-  response.writeHead(200, { 'Content-Type': contentTypes[extension] ?? 'application/octet-stream' })
-  const stream = createReadStream(filePath)
-  stream.on('error', () => {
-    if (!response.headersSent) sendJson(response, 404, { error: 'Not found' })
-    else response.destroy()
-  })
-  stream.pipe(response)
 }
 
 const start = async () => {
