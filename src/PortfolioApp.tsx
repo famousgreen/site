@@ -1,18 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
-import { ArrowRight, ArrowUpRight, Check, Menu, X } from 'lucide-react'
+import type { FormEvent, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
+import { ArrowRight, ArrowUpRight, CalendarDays, Check, Menu, X } from 'lucide-react'
 import posts from './blog-posts.json'
-import { LANGS, dictionary, detectLanguage, saveLanguage } from './i18n'
+import { bookingToday, formatDateEntry, parseDateEntry, whatsappMaxDigits, whatsappPattern } from './booking'
+import { LANGS, bookingFields, dictionary, detectLanguage, saveLanguage } from './i18n'
 import type { Dict, Lang, ShootType } from './i18n'
 import { About, Cases, StoryViewer } from './stories'
 import type { StoryId } from './stories'
+import { PhotoGallery } from './PhotoGallery'
+import { ShootRail } from './ShootRail'
+import { useGallery } from './gallery'
 import { CONTACT_EMAIL, mailtoHref, isFrenchContentPath, serviceByPath, servicePathByShoot, siteContent, siteOrigin } from './site'
 import type { ServicePage as ServicePageData } from './site'
 import './App.css'
 
 const shootIds: ShootType[] = ['individual', 'couple', 'family', 'reportage']
-const minDate = new Date().toISOString().slice(0, 10)
 const canonicalOrigin = siteOrigin
+const siteHref = (path: string) => `${import.meta.env.BASE_URL}${path.slice(1)}`
 const blogUi: Record<Lang, { journal: string; heading: string; all: string; languageNote: string }> = {
   fr: { journal: 'Journal', heading: 'Notes sur la lumière, les lieux et les personnes.', all: 'Tous les articles', languageNote: 'Articles publiés en français.' },
   en: { journal: 'Journal', heading: 'Notes on light, places and people.', all: 'All articles', languageNote: 'Articles are published in French.' },
@@ -30,24 +34,18 @@ const contactMethods = ['whatsapp', 'telegram', 'email', 'instagram'] as const
 type ContactMethod = (typeof contactMethods)[number]
 const methodNames: Record<ContactMethod, string> = { whatsapp: 'WhatsApp', telegram: 'Telegram', email: 'Email', instagram: 'Instagram' }
 const storyIds: StoryId[] = ['portrait', 'wedding', 'couple', 'family']
-const shootPhotos: Record<ShootType, string[]> = {
-  individual: ['individual-city', 'individual-noir', 'individual-red', 'individual-light', 'individual-fountain'],
-  couple: ['couple-eiffel', 'couple-close', 'couple-bench', 'couple-distance', 'couple-hands'],
-  family: ['family-walk', 'family-portrait', 'family-detail', 'family-street', 'family-shadow'],
-  reportage: [],
-}
-
 const readStory = (): StoryId | null => {
-  const match = window.location.hash.match(/^#case\/([a-z]+)$/)
+  const match = window.location.hash.match(/^#case\/([a-z]+)(?:\/photo\/\d{3})?$/)
   return match && (storyIds as string[]).includes(match[1]) ? match[1] as StoryId : null
 }
 
 function Picture({ name, alt, className, loading = 'lazy' }: { name: string; alt: string; className?: string; loading?: 'lazy' | 'eager' }) {
+  const image = `${import.meta.env.BASE_URL}images/hanna/${name}`
   return (
     <picture className={className}>
-      <source srcSet={`/images/hanna/${name}.avif`} type="image/avif" />
-      <source srcSet={`/images/hanna/${name}.webp`} type="image/webp" />
-      <img src={`/images/hanna/${name}.jpg`} alt={alt} loading={loading} decoding="async" />
+      <source srcSet={`${image}.avif`} type="image/avif" />
+      <source srcSet={`${image}.webp`} type="image/webp" />
+      <img src={`${image}.jpg`} alt={alt} loading={loading} decoding="async" />
     </picture>
   )
 }
@@ -98,9 +96,9 @@ function Header({ t, lang, onLang, onBook }: { t: Dict; lang: Lang; onLang: (lan
   return (
     <>
       <header className="site-header">
-        <a className="wordmark" href="/" aria-label="Hanna Chauvat">H. Chauvat</a>
+        <a className="wordmark" href={siteHref('/')} aria-label="Hanna Chauvat">H. Chauvat</a>
         <nav className="desktop-nav" aria-label="Main">
-          {links.map((link) => <a href={link.href} key={link.href}>{link.label}</a>)}
+          {links.map((link) => <a href={siteHref(link.href)} key={link.href}>{link.label}</a>)}
           {onBook && <button className="book-button" type="button" onClick={onBook}>{t.nav.book}</button>}
         </nav>
         <div className="header-tools">
@@ -112,7 +110,7 @@ function Header({ t, lang, onLang, onBook }: { t: Dict; lang: Lang; onLang: (lan
       </header>
       {open && (
         <nav className="mobile-menu" id="mobile-menu" aria-label="Main">
-          {links.map((link) => <a href={link.href} key={link.href} onClick={() => setOpen(false)}>{link.label}</a>)}
+          {links.map((link) => <a href={siteHref(link.href)} key={link.href} onClick={() => setOpen(false)}>{link.label}</a>)}
           {onBook && <button type="button" onClick={() => { setOpen(false); onBook() }}>{t.nav.book}<ArrowRight aria-hidden="true" /></button>}
         </nav>
       )}
@@ -135,7 +133,7 @@ function Footer({ t }: { t: Dict }) {
   )
 }
 
-function ShootSection({ t, onBook }: { t: Dict; onBook: (shoot: ShootType) => void }) {
+function ShootSection({ t, lang, onBook }: { t: Dict; lang: Lang; onBook: (shoot: ShootType) => void }) {
   return (
     <section className="work" id="work" aria-labelledby="work-title">
       <p className="label">{t.shootsLabel}</p>
@@ -147,11 +145,7 @@ function ShootSection({ t, onBook }: { t: Dict; onBook: (shoot: ShootType) => vo
             <article className={`shoot-card shoot-${id}`} key={id}>
               <header><span>0{index + 1}</span><h3>{shoot.name}</h3></header>
               <p>{shoot.desc}</p>
-              {shootPhotos[id].length > 0 && (
-                <div className="shoot-rail" aria-label={`${shoot.name} portfolio`}>
-                  {shootPhotos[id].map((photo, photoIndex) => <Picture key={photo} name={photo} alt={`${shoot.name}, ${photoIndex + 1}`} />)}
-                </div>
-              )}
+              {id !== 'reportage' && <ShootRail group={id} name={shoot.name} lang={lang} />}
               <div className="package-block">
                 <h4>{t.details}</h4>
                 <div className="packages">
@@ -161,8 +155,10 @@ function ShootSection({ t, onBook }: { t: Dict; onBook: (shoot: ShootType) => vo
                     </div>
                   ))}
                 </div>
-                <a className="shoot-page-link" href={servicePathByShoot[id]}>{shoot.pageLink}</a>
-                <button className="primary-cta" type="button" onClick={() => onBook(id)}>{shoot.cta}<ArrowUpRight aria-hidden="true" /></button>
+                <div className="shoot-actions">
+                  <button className="primary-cta" type="button" onClick={() => onBook(id)}>{shoot.cta}<ArrowUpRight aria-hidden="true" /></button>
+                  <a className="shoot-page-link" href={siteHref(servicePathByShoot[id])}>{shoot.pageLink}</a>
+                </div>
               </div>
             </article>
           )
@@ -175,9 +171,17 @@ function ShootSection({ t, onBook }: { t: Dict; onBook: (shoot: ShootType) => vo
 function BookingModal({ t, lang, initialShoot, onClose }: { t: Dict; lang: Lang; initialShoot: ShootType; onClose: () => void }) {
   const [shootType, setShootType] = useState(initialShoot)
   const [method, setMethod] = useState<ContactMethod>('whatsapp')
+  const [whatsapp, setWhatsApp] = useState('')
+  const [dateEntry, setDateEntry] = useState('')
+  const [showDateError, setShowDateError] = useState(false)
   const [status, setStatus] = useState<'idle' | 'sending' | 'success' | 'error'>('idle')
   const ref = useRef<HTMLElement>(null)
+  const dateInput = useRef<HTMLInputElement>(null)
   const openedAt = useRef(0)
+  const fields = bookingFields[lang]
+  const minDate = bookingToday()
+  const isoDate = parseDateEntry(dateEntry)
+  const dateError = showDateError && (!isoDate || isoDate < minDate)
   useEffect(() => {
     openedAt.current = performance.now()
     const previous = document.activeElement as HTMLElement | null
@@ -199,6 +203,9 @@ function BookingModal({ t, lang, initialShoot, onClose }: { t: Dict; lang: Lang;
       previous?.focus()
     }
   }, [])
+  useEffect(() => {
+    if (status === 'success') ref.current?.querySelector('button')?.focus()
+  }, [status])
   const trap = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (event.key === 'Escape') onClose()
     if (event.key !== 'Tab' || !ref.current) return
@@ -207,25 +214,31 @@ function BookingModal({ t, lang, initialShoot, onClose }: { t: Dict; lang: Lang;
     if (event.shiftKey && document.activeElement === nodes[0]) { event.preventDefault(); nodes.at(-1)?.focus() }
     if (!event.shiftKey && document.activeElement === nodes.at(-1)) { event.preventDefault(); nodes[0].focus() }
   }
-  const openDatePicker = (event: ReactMouseEvent<HTMLLabelElement>) => {
-    const input = event.currentTarget.querySelector<HTMLInputElement>('input[type="date"]')
-    if (!input) return
-    try { input.showPicker() } catch { input.focus() }
+  const openDatePicker = (event: { currentTarget: HTMLInputElement; preventDefault: () => void }) => {
+    try {
+      event.currentTarget.showPicker()
+      event.preventDefault()
+    } catch { /* Let the native input respond directly on older browsers. */ }
   }
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (!isoDate || isoDate < bookingToday()) {
+      setShowDateError(true)
+      dateInput.current?.focus()
+      return
+    }
     const data = new FormData(event.currentTarget)
     setStatus('sending')
     try {
-      const response = await fetch('/api/booking', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: data.get('name'), shootType, contactMethod: method, contact: data.get('contact'), date: data.get('date'), website: data.get('website'), elapsedMs: Math.round(performance.now() - openedAt.current) }) })
+      const response = await fetch('/api/booking', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: data.get('name'), shootType, contactMethod: method, contact: method === 'whatsapp' ? `+${whatsapp}` : data.get('contact'), date: isoDate, website: data.get('website'), elapsedMs: Math.round(performance.now() - openedAt.current) }) })
       if (!response.ok) throw new Error('failed')
       setStatus('success')
     } catch { setStatus('error') }
   }
   const methodLabel = methodNames[method]
   if (status === 'success') return (
-    <div className="booking-overlay"><section ref={ref} className="booking-modal booking-success" role="dialog" aria-modal="true" lang={lang} onKeyDown={trap}>
-      <Check aria-hidden="true" /><p>{t.modal.successEyebrow}</p><h2>{t.modal.successTitle}</h2><button type="button" onClick={onClose}>{t.modal.back}</button>
+    <div className="booking-overlay"><section ref={ref} className="booking-modal booking-success" role="dialog" aria-modal="true" aria-labelledby="booking-success-title" lang={lang} onKeyDown={trap}>
+      <Check aria-hidden="true" /><p>{t.modal.successEyebrow}</p><h2 id="booking-success-title">{t.modal.successTitle}</h2><button type="button" onClick={onClose}>{t.modal.back}</button>
     </section></div>
   )
   return (
@@ -240,17 +253,61 @@ function BookingModal({ t, lang, initialShoot, onClose }: { t: Dict; lang: Lang;
             <label><span>{t.modal.name} *</span><input name="name" required minLength={2} maxLength={80} autoComplete="name" placeholder={t.modal.namePh} /></label>
             <fieldset><legend>{t.modal.type}</legend><div className="shoot-options">{shootIds.map((id) => <button type="button" key={id} aria-pressed={shootType === id} className={shootType === id ? 'selected' : ''} onClick={() => setShootType(id)}>{t.shoots[id].name}</button>)}</div></fieldset>
             <fieldset><legend>{t.modal.reply}</legend><div className="method-options">{contactMethods.map((id) => <button type="button" key={id} aria-pressed={method === id} className={method === id ? 'selected' : ''} onClick={() => setMethod(id)}>{methodNames[id]}</button>)}</div></fieldset>
-            <label><span>{methodLabel} *</span><input name="contact" required maxLength={160} type={method === 'email' ? 'email' : 'text'} inputMode={method === 'whatsapp' ? 'tel' : method === 'email' ? 'email' : 'text'} autoComplete={method === 'email' ? 'email' : 'off'} placeholder={t.modal.contactPh[method]} /></label>
-            <label className="date-row" onClick={openDatePicker}>
-              <span>{t.modal.date} *</span>
-              <input name="date" required type="date" min={minDate} />
-            </label>
+            <div className="booking-field">
+              <label htmlFor="booking-contact">{methodLabel} *</label>
+              {method === 'whatsapp' ? (
+                <>
+                  <div className="phone-input">
+                    <span aria-hidden="true">+</span>
+                    <input id="booking-contact" name="contact" type="tel" inputMode="numeric" autoComplete="tel" required
+                      placeholder="33 6 00 00 00 00" aria-describedby="booking-phone-hint" pattern={whatsappPattern} value={whatsapp}
+                      onChange={(event) => {
+                        const digits = event.currentTarget.value.trim().replace(/^00/, '').replace(/\D/g, '')
+                        if (digits.length <= whatsappMaxDigits) setWhatsApp(digits)
+                      }}
+                    />
+                  </div>
+                  <small id="booking-phone-hint">{fields.phoneHint}</small>
+                </>
+              ) : (
+                <input key={method} id="booking-contact" name="contact" required maxLength={160} type={method === 'email' ? 'email' : 'text'} autoComplete={method === 'email' ? 'email' : 'off'} placeholder={t.modal.contactPh[method]} />
+              )}
+            </div>
+            <div className="booking-field">
+              <label htmlFor="booking-date">{t.modal.date} *</label>
+              <div className="date-controls">
+                <input ref={dateInput} id="booking-date" name="date" type="text" inputMode="numeric" required
+                  autoComplete="off" placeholder={fields.dateFormat} value={dateEntry}
+                  aria-invalid={dateError || undefined}
+                  aria-describedby={`booking-date-hint${dateError ? ' booking-date-error' : ''}`}
+                  onChange={(event) => setDateEntry(event.currentTarget.value)}
+                  onBlur={() => {
+                    if (isoDate) setDateEntry(formatDateEntry(isoDate, fields.dateSeparator))
+                    if (dateEntry) setShowDateError(!isoDate || isoDate < minDate)
+                  }}
+                />
+                <div className="date-picker">
+                  <CalendarDays aria-hidden="true" />
+                  <input type="date" aria-label={fields.datePicker} min={minDate} max="9999-12-31" value={isoDate && isoDate >= minDate ? isoDate : ''}
+                    onClick={openDatePicker}
+                    onKeyDown={(event) => { if (event.key === ' ' || event.key === 'Enter') openDatePicker(event) }}
+                    onChange={(event) => {
+                      const choice = event.currentTarget.value
+                      setDateEntry(choice ? formatDateEntry(choice, fields.dateSeparator) : '')
+                      setShowDateError(Boolean(choice && choice < minDate))
+                    }}
+                  />
+                </div>
+              </div>
+              <small id="booking-date-hint">{fields.dateFormat} · {fields.dateHint}</small>
+              {dateError && <p className="form-error" id="booking-date-error">{fields.dateError}</p>}
+            </div>
             <div className="hp-field" aria-hidden="true"><label>Website<input name="website" type="text" tabIndex={-1} autoComplete="off" /></label></div>
             <label className="consent"><input name="consent" type="checkbox" required /><span>{t.modal.consent} <a href="/politique-confidentialite" target="_blank">{t.modal.privacy}</a></span></label>
             {status === 'error' && <p className="form-error" role="alert">{t.modal.error}</p>}
           </div>
           <div className="booking-footer">
-            <button className="submit-booking" type="submit" disabled={status === 'sending'}>{status === 'sending' ? t.modal.sending : t.modal.send}<ArrowRight aria-hidden="true" /></button>
+            <button className="primary-cta submit-booking" type="submit" disabled={status === 'sending'}>{status === 'sending' ? t.modal.sending : t.modal.send}<ArrowRight aria-hidden="true" /></button>
           </div>
         </form>
       </section>
@@ -265,14 +322,18 @@ function Portfolio({ t, lang, onLang }: { t: Dict; lang: Lang; onLang: (lang: La
   useEffect(() => {
     const sync = () => setActiveStory(readStory())
     window.addEventListener('popstate', sync)
-    return () => window.removeEventListener('popstate', sync)
+    window.addEventListener('hashchange', sync)
+    return () => {
+      window.removeEventListener('popstate', sync)
+      window.removeEventListener('hashchange', sync)
+    }
   }, [])
   const openStory = (id: StoryId) => {
     window.history.pushState({ viewer: true }, '', `#case/${id}`)
     setActiveStory(id)
   }
   const navigateStory = (id: StoryId) => {
-    window.history.replaceState({ viewer: true }, '', `#case/${id}`)
+    window.history.replaceState(window.history.state, '', `#case/${id}`)
     setActiveStory(id)
   }
   const closeStory = () => {
@@ -294,7 +355,7 @@ function Portfolio({ t, lang, onLang }: { t: Dict; lang: Lang; onLang: (lang: La
             <div className="photo-grid">{heroPhotos.map((photo, index) => <figure className={`photo photo-${index + 1}`} key={photo.name}><Picture name={photo.name} alt={t.hero.alts[index]} loading={index < 2 ? 'eager' : 'lazy'} /><figcaption><span className="photo-n">{String(index + 1).padStart(2, '0')} / 04</span> {photo.caption}</figcaption></figure>)}</div>
           </div>
         </section>
-        <ShootSection t={t} onBook={open} />
+        <ShootSection t={t} lang={lang} onBook={open} />
         <About lang={lang} onBook={() => open()} />
         <Cases lang={lang} onOpen={openStory} />
         <section className="closing"><h2>{t.closing.title}</h2><button className="primary-cta light" type="button" onClick={() => open()}>{t.closing.cta}<ArrowUpRight aria-hidden="true" /></button></section>
@@ -327,6 +388,9 @@ function ShootPackages({ shootId }: { shootId: ShootType }) {
 
 function ServicePage({ page, t, lang, onLang }: { page: ServicePageData; t: Dict; lang: Lang; onLang: (lang: Lang) => void }) {
   const [booking, setBooking] = useState(() => window.location.hash === '#reserver')
+  const group = page.id === 'individual' || page.id === 'couple' || page.id === 'family' ? page.id : null
+  const album = useGallery(group, '#gallery', page.photo ? [page.photo] : [])
+  const coverLink = page.photo ? album.featuredLink(page.photo) : undefined
   return (
     <div className="portfolio subpage" lang="fr">
       <Header t={t} lang={lang} onLang={onLang} onBook={() => setBooking(true)} />
@@ -335,7 +399,10 @@ function ServicePage({ page, t, lang, onLang }: { page: ServicePageData; t: Dict
         <article className="service-page">
           <p className="label">Séance</p>
           <h1>{page.h1}</h1>
-          {page.photo && <figure className="service-photo"><Picture name={page.photo} alt={page.photoAlt} /><figcaption>{page.photoAlt}</figcaption></figure>}
+          {page.photo && <figure className="service-photo">
+            {coverLink ? <a {...coverLink}><Picture name={page.photo} alt={page.photoAlt} /></a> : <Picture name={page.photo} alt={page.photoAlt} />}
+            <figcaption>{page.photoAlt}</figcaption>
+          </figure>}
           <p className="article-intro">{page.intro}</p>
           <section>
             <h2>{page.sectionTitle}</h2>
@@ -345,9 +412,10 @@ function ServicePage({ page, t, lang, onLang }: { page: ServicePageData; t: Dict
             {page.quotePrep && <p>{page.quotePrep}</p>}
             <a className="primary-cta" href="#reserver" onClick={(event) => { event.preventDefault(); setBooking(true) }}>{page.cta}<ArrowUpRight aria-hidden="true" /></a>
           </section>
+          <PhotoGallery album={album} lang="fr" headingLevel="h2" />
           <nav className="service-links" aria-label="À lire">
-            <a href="/#work">Voir toutes les séances</a>
-            {page.links.map((link) => <a key={link.href} href={link.href}>{link.label}</a>)}
+            <a href={siteHref('/#work')}>Voir toutes les séances</a>
+            {page.links.map((link) => <a key={link.href} href={siteHref(link.href)}>{link.label}</a>)}
           </nav>
         </article>
       </main>
@@ -426,7 +494,9 @@ export default function PortfolioApp() {
   const [lang, setLang] = useState<Lang>(detectLanguage)
   const t = dictionary[lang]
   const onLang = (next: Lang) => { saveLanguage(next); setLang(next) }
-  const path = window.location.pathname.replace(/\/+$/, '') || '/'
+  const pathname = window.location.pathname
+  const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+  const path = (pathname === base || pathname.startsWith(`${base}/`) ? pathname.slice(base.length) : pathname).replace(/\/+$/, '') || '/'
   useEffect(() => {
     if (!isFrenchContentPath(path)) document.documentElement.lang = lang
   }, [lang, path])

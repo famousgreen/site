@@ -1,6 +1,7 @@
 import process from 'node:process'
 import { randomUUID, timingSafeEqual } from 'node:crypto'
 import { isIP } from 'node:net'
+import { bookingToday, isCalendarDate, normalizeWhatsApp } from '../src/booking.js'
 import { bookingFingerprint, checkRate, findDuplicate, forgetBooking, looksAutomated, rememberBooking } from './guard.js'
 
 export type Result = { status: number; body: object }
@@ -80,8 +81,8 @@ export const contactLink = (method: string, contact: string): string | null => {
     return /^[A-Za-z0-9._]{1,30}$/.test(handle) ? `https://instagram.com/${handle}` : null
   }
   if (method === 'whatsapp') {
-    const digits = value.replace(/[\s()+.-]/g, '')
-    return /^\d{7,15}$/.test(digits) ? `https://wa.me/${digits}` : null
+    const digits = normalizeWhatsApp(value)
+    return digits ? `https://wa.me/${digits}` : null
   }
   return null
 }
@@ -158,8 +159,6 @@ const validateBooking = (input: Partial<Booking>): Booking | null => {
     date: String(input.date ?? ''),
   }
 
-  const validDate = /^\d{4}-\d{2}-\d{2}$/.test(booking.date)
-  const today = new Date().toISOString().slice(0, 10)
   const valid =
     booking.name.length >= 2 &&
     booking.name.length <= 80 &&
@@ -167,8 +166,9 @@ const validateBooking = (input: Partial<Booking>): Booking | null => {
     allowedMethods.has(booking.contactMethod) &&
     booking.contact.length >= 3 &&
     booking.contact.length <= 160 &&
-    validDate &&
-    booking.date >= today
+    (booking.contactMethod !== 'whatsapp' || normalizeWhatsApp(booking.contact) !== null) &&
+    isCalendarDate(booking.date) &&
+    booking.date >= bookingToday()
 
   return valid ? booking : null
 }

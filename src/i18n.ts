@@ -27,6 +27,37 @@ export function saveLanguage(lang: Lang) {
   try { window.localStorage.setItem(STORAGE_KEY, lang) } catch { /* no-op */ }
 }
 
+export const bookingFields = {
+  fr: {
+    phoneHint: 'Indicatif du pays puis numéro (7 à 15 chiffres au total).',
+    dateFormat: 'JJ/MM/AAAA', dateSeparator: '/',
+    dateHint: 'Saisissez 8 chiffres, jour en premier, ou choisissez une date.',
+    dateError: 'Saisissez une date valide à partir d’aujourd’hui.',
+    datePicker: 'Choisir une date dans le calendrier',
+  },
+  en: {
+    phoneHint: 'Country code followed by your number (7–15 digits total).',
+    dateFormat: 'DD/MM/YYYY', dateSeparator: '/',
+    dateHint: 'Enter 8 digits, day first, or choose a date.',
+    dateError: 'Enter a valid date, today or later.',
+    datePicker: 'Choose a date from the calendar',
+  },
+  uk: {
+    phoneHint: 'Код країни, а потім номер (від 7 до 15 цифр загалом).',
+    dateFormat: 'ДД.ММ.РРРР', dateSeparator: '.',
+    dateHint: 'Введіть 8 цифр, починаючи з дня, або виберіть дату.',
+    dateError: 'Введіть дійсну дату: сьогодні або пізніше.',
+    datePicker: 'Вибрати дату в календарі',
+  },
+  ru: {
+    phoneHint: 'Код страны, затем номер (от 7 до 15 цифр всего).',
+    dateFormat: 'ДД.ММ.ГГГГ', dateSeparator: '.',
+    dateHint: 'Введите 8 цифр, начиная с дня, или выберите дату.',
+    dateError: 'Введите действительную дату: сегодня или позже.',
+    datePicker: 'Выбрать дату в календаре',
+  },
+} as const
+
 type Package = { duration: string; photos: string; price: string }
 type Shoot = { name: string; desc: string; packages: Package[]; cta: string; pageLink: string }
 
@@ -48,7 +79,7 @@ export type Dict = {
   modal: {
     eyebrow: string; title: string; subtitle: string; name: string; namePh: string; type: string
     reply: string; date: string; send: string; sending: string; consent: string; privacy: string
-    contactPh: { whatsapp: string; telegram: string; email: string; instagram: string }
+    contactPh: { telegram: string; email: string; instagram: string }
     error: string; successEyebrow: string; successTitle: string; back: string; close: string
   }
 }
@@ -89,7 +120,7 @@ export const dictionary: Record<Lang, Dict> = {
     about: { label: 'À propos', title: 'Hanna, photographe entre Paris et la Normandie.', lead: 'Mon regard s’est construit entre l’Ukraine, Paris et la lumière de Normandie.', body: 'Je photographie les portraits, les couples et les familles avec une direction légère. Nous marchons, parlons et laissons les gestes apparaître. Je cherche des images élégantes mais vivantes, où l’on reconnaît vraiment les personnes.', cta: 'Discuter de votre séance', alt: 'Portrait naturel de Hanna à Paris' },
     cases: { label: 'Histoires', title: 'Lumière, mouvement, proximité.' }, closing: { title: 'Votre histoire mérite des images qui lui ressemblent.', cta: 'Réserver une séance' },
     footer: { rights: '© 2026 Hanna Chauvat', legal: 'Mentions légales', privacy: 'Politique de confidentialité' },
-    modal: { eyebrow: 'Réservation', title: 'Parlez-moi de votre séance', subtitle: 'Je réponds en général sous un jour ouvré', name: 'Votre nom', namePh: 'Nom et prénom', type: 'Type de séance', reply: 'Où puis-je vous répondre ?', date: 'Date souhaitée', send: 'Envoyer la demande', sending: 'Envoi…', consent: 'J’ai lu l’information sur le traitement de mes données pour répondre à cette demande.', privacy: 'Politique de confidentialité', error: 'Envoi impossible. Réessayez plus tard.', successEyebrow: 'Demande envoyée', successTitle: 'Je vous contacterai pour discuter des détails', back: 'Retour au site', close: 'Fermer', contactPh: { whatsapp: '+33 6 00 00 00 00', telegram: '@username', email: 'name@example.com', instagram: '@username' } },
+    modal: { eyebrow: 'Réservation', title: 'Parlez-moi de votre séance', subtitle: 'Je réponds en général sous un jour ouvré', name: 'Votre nom', namePh: 'Nom et prénom', type: 'Type de séance', reply: 'Où puis-je vous répondre ?', date: 'Date souhaitée', send: 'Envoyer la demande', sending: 'Envoi…', consent: 'J’ai lu l’information sur le traitement de mes données pour répondre à cette demande.', privacy: 'Politique de confidentialité', error: 'Envoi impossible. Réessayez plus tard.', successEyebrow: 'Demande envoyée', successTitle: 'Je vous contacterai pour discuter des détails', back: 'Retour au site', close: 'Fermer', contactPh: { telegram: '@username', email: 'name@example.com', instagram: '@username' } },
   },
   en: {
     title: 'Hanna Chauvat, photographer in Paris and Normandy', description: 'Portrait, couple, family and event photography by Hanna Chauvat in Paris and Normandy.',
@@ -99,7 +130,7 @@ export const dictionary: Record<Lang, Dict> = {
     about: { label: 'About', title: 'Hanna, photographer between Paris and Normandy.', lead: 'My eye was shaped between Ukraine, Paris and the light of Normandy.', body: 'I photograph portraits, couples and families with a light touch of direction. We walk, talk and let gestures appear. I look for elegant but lived-in pictures in which people recognise themselves.', cta: 'Discuss your shoot', alt: 'Natural portrait of Hanna in Paris' },
     cases: { label: 'Stories', title: 'Light, movement, closeness.' }, closing: { title: 'Your story deserves images that feel like you.', cta: 'Book a shoot' },
     footer: { rights: '© 2026 Hanna Chauvat', legal: 'Legal notice', privacy: 'Privacy policy' },
-    modal: { eyebrow: 'Booking', title: 'Tell me about your shoot', subtitle: 'I usually reply within one working day', name: 'Your name', namePh: 'Full name', type: 'Shoot type', reply: 'Where should I reply?', date: 'Preferred date', send: 'Send request', sending: 'Sending…', consent: 'I have read how my data is processed to answer this request.', privacy: 'Privacy policy', error: 'Could not send the request. Please try again later.', successEyebrow: 'Request sent', successTitle: 'I will contact you to discuss the details', back: 'Back to the site', close: 'Close', contactPh: { whatsapp: '+33 6 00 00 00 00', telegram: '@username', email: 'name@example.com', instagram: '@username' } },
+    modal: { eyebrow: 'Booking', title: 'Tell me about your shoot', subtitle: 'I usually reply within one working day', name: 'Your name', namePh: 'Full name', type: 'Shoot type', reply: 'Where should I reply?', date: 'Preferred date', send: 'Send request', sending: 'Sending…', consent: 'I have read how my data is processed to answer this request.', privacy: 'Privacy policy', error: 'Could not send the request. Please try again later.', successEyebrow: 'Request sent', successTitle: 'I will contact you to discuss the details', back: 'Back to the site', close: 'Close', contactPh: { telegram: '@username', email: 'name@example.com', instagram: '@username' } },
   },
   uk: {
     title: 'Hanna Chauvat, фотограф у Парижі та Нормандії', description: 'Портретні, парні, сімейні та репортажні зйомки Hanna Chauvat у Парижі й Нормандії.',
@@ -109,7 +140,7 @@ export const dictionary: Record<Lang, Dict> = {
     about: { label: 'Про мене', title: 'Hanna, фотограф між Парижем і Нормандією.', lead: 'Мій погляд сформувався між Україною, Парижем і світлом Нормандії.', body: 'Я фотографую портрети, пари та сім’ї з легкою режисурою. Ми гуляємо, говоримо й дозволяємо жестам з’явитися природно. Я шукаю елегантні, але живі кадри, в яких люди впізнають себе.', cta: 'Обговорити зйомку', alt: 'Природний портрет Hanna у Парижі' },
     cases: { label: 'Історії', title: 'Світло, рух, близькість.' }, closing: { title: 'Ваша історія заслуговує на щирі фотографії.', cta: 'Забронювати зйомку' },
     footer: { rights: '© 2026 Hanna Chauvat', legal: 'Юридична інформація', privacy: 'Політика конфіденційності' },
-    modal: { eyebrow: 'Бронювання', title: 'Розкажіть про вашу зйомку', subtitle: 'Зазвичай відповідаю протягом одного робочого дня', name: 'Ваше ім’я', namePh: 'Ім’я та прізвище', type: 'Тип зйомки', reply: 'Де вам зручно отримати відповідь?', date: 'Бажана дата', send: 'Надіслати заявку', sending: 'Надсилаю…', consent: 'Я прочитав(-ла), як мої дані обробляються для відповіді на цю заявку.', privacy: 'Політика конфіденційності', error: 'Не вдалося надіслати заявку. Спробуйте пізніше.', successEyebrow: 'Заявку надіслано', successTitle: 'Я зв’яжуся з вами, щоб обговорити деталі', back: 'Повернутися на сайт', close: 'Закрити', contactPh: { whatsapp: '+33 6 00 00 00 00', telegram: '@username', email: 'name@example.com', instagram: '@username' } },
+    modal: { eyebrow: 'Бронювання', title: 'Розкажіть про вашу зйомку', subtitle: 'Зазвичай відповідаю протягом одного робочого дня', name: 'Ваше ім’я', namePh: 'Ім’я та прізвище', type: 'Тип зйомки', reply: 'Де вам зручно отримати відповідь?', date: 'Бажана дата', send: 'Надіслати заявку', sending: 'Надсилаю…', consent: 'Я прочитав(-ла), як мої дані обробляються для відповіді на цю заявку.', privacy: 'Політика конфіденційності', error: 'Не вдалося надіслати заявку. Спробуйте пізніше.', successEyebrow: 'Заявку надіслано', successTitle: 'Я зв’яжуся з вами, щоб обговорити деталі', back: 'Повернутися на сайт', close: 'Закрити', contactPh: { telegram: '@username', email: 'name@example.com', instagram: '@username' } },
   },
   ru: {
     title: 'Hanna Chauvat, фотограф в Париже и Нормандии', description: 'Портретные, парные, семейные и репортажные съёмки Hanna Chauvat в Париже и Нормандии.',
@@ -119,6 +150,6 @@ export const dictionary: Record<Lang, Dict> = {
     about: { label: 'Обо мне', title: 'Hanna, фотограф между Парижем и Нормандией.', lead: 'Мой взгляд сформировался между Украиной, Парижем и светом Нормандии.', body: 'Я снимаю портреты, пары и семьи с лёгкой режиссурой. Мы гуляем, разговариваем и позволяем жестам появляться естественно. Я ищу элегантные, но живые кадры, в которых люди узнают себя.', cta: 'Обсудить съёмку', alt: 'Естественный портрет Hanna в Париже' },
     cases: { label: 'Истории', title: 'Свет, движение, близость.' }, closing: { title: 'Ваша история заслуживает честных фотографий.', cta: 'Забронировать съёмку' },
     footer: { rights: '© 2026 Hanna Chauvat', legal: 'Юридическая информация', privacy: 'Политика конфиденциальности' },
-    modal: { eyebrow: 'Бронирование', title: 'Расскажите о вашей съёмке', subtitle: 'Обычно отвечаю в течение одного рабочего дня', name: 'Ваше имя', namePh: 'Имя и фамилия', type: 'Тип съёмки', reply: 'Где вам удобно получить ответ?', date: 'Желаемая дата', send: 'Отправить заявку', sending: 'Отправляю…', consent: 'Я прочитал(-а), как мои данные обрабатываются для ответа на эту заявку.', privacy: 'Политика конфиденциальности', error: 'Не удалось отправить заявку. Попробуйте позже.', successEyebrow: 'Заявка отправлена', successTitle: 'Я свяжусь с вами, чтобы обсудить детали', back: 'Вернуться на сайт', close: 'Закрыть', contactPh: { whatsapp: '+33 6 00 00 00 00', telegram: '@username', email: 'name@example.com', instagram: '@username' } },
+    modal: { eyebrow: 'Бронирование', title: 'Расскажите о вашей съёмке', subtitle: 'Обычно отвечаю в течение одного рабочего дня', name: 'Ваше имя', namePh: 'Имя и фамилия', type: 'Тип съёмки', reply: 'Где вам удобно получить ответ?', date: 'Желаемая дата', send: 'Отправить заявку', sending: 'Отправляю…', consent: 'Я прочитал(-а), как мои данные обрабатываются для ответа на эту заявку.', privacy: 'Политика конфиденциальности', error: 'Не удалось отправить заявку. Попробуйте позже.', successEyebrow: 'Заявка отправлена', successTitle: 'Я свяжусь с вами, чтобы обсудить детали', back: 'Вернуться на сайт', close: 'Закрыть', contactPh: { telegram: '@username', email: 'name@example.com', instagram: '@username' } },
   },
 }
