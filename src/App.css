@@ -1638,7 +1638,8 @@ footer nav { display: grid; gap: 8px; }
     overflow: visible;
     scroll-snap-type: none;
   }
-  .hero .photo { width: auto; }
+  /* Hold the grid track width while the browser is still loading a lazy photo. */
+  .hero .photo { width: 100%; min-width: 0; }
   .hero .photo-1 { grid-column: auto; margin-top: 0; }
   .hero .photo-1 picture { aspect-ratio: 3 / 4; }
   .hero .photo-2 { grid-column: auto; margin-top: 7.4%; }

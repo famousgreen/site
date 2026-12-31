@@ -4,32 +4,43 @@ const url = 'http://127.0.0.1:4173'
 
 test('desktop hero follows the editorial reference proportions', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto(url)
-  await page.getByRole('button', { name: 'English', exact: true }).click()
-
-  const hero = page.locator('.hero')
-  const title = hero.getByRole('heading', { level: 1, name: 'Hanna Chauvat' })
-  await expect(title).toBeVisible()
-  await expect(hero.locator('.hero-meta span')).toHaveCount(3)
-  await expect(hero.locator('.photo')).toHaveCount(4)
-  await expect(hero.getByRole('button', { name: 'Book a shoot' })).toBeVisible()
-
-  const typography = await title.evaluate((element) => {
-    const style = getComputedStyle(element)
-    return { family: style.fontFamily, weight: style.fontWeight, width: element.getBoundingClientRect().width }
+  let releasePhoto = () => {}
+  const lazyHeroPhoto = new Promise<void>((resolve) => { releasePhoto = resolve })
+  await page.route('**/images/hanna/hero-couple.*', async (route) => {
+    await lazyHeroPhoto
+    await route.continue()
   })
-  expect(typography.family).toContain('Inter Variable')
-  expect(typography.weight).toBe('850')
-  expect(typography.width).toBeLessThan(1440)
-  const nameBounds = await title.locator('span').evaluateAll((spans) => spans.map((span) => span.getBoundingClientRect()))
-  expect(nameBounds[0].left).toBeLessThanOrEqual(45)
-  expect(Math.max(...nameBounds.map((box) => box.right))).toBeLessThanOrEqual(1440)
+  try {
+    await page.goto(url, { waitUntil: 'domcontentloaded' })
+    await page.getByRole('button', { name: 'English', exact: true }).click()
 
-  const photoWidths = await hero.locator('.photo').evaluateAll((photos) => photos.map((photo) => photo.getBoundingClientRect().width))
-  expect(photoWidths[1]).toBeGreaterThan(photoWidths[0])
-  expect(photoWidths[0]).toBeGreaterThan(photoWidths[2])
-  expect(photoWidths[3]).toBeGreaterThan(photoWidths[2])
-  expect(photoWidths[2] / photoWidths[1]).toBeCloseTo(0.6, 2)
+    const hero = page.locator('.hero')
+    const title = hero.getByRole('heading', { level: 1, name: 'Hanna Chauvat' })
+    await expect(title).toBeVisible()
+    await expect(hero.locator('.hero-meta span')).toHaveCount(3)
+    await expect(hero.locator('.photo')).toHaveCount(4)
+    await expect(hero.getByRole('button', { name: 'Book a shoot' })).toBeVisible()
+
+    const typography = await title.evaluate((element) => {
+      const style = getComputedStyle(element)
+      return { family: style.fontFamily, weight: style.fontWeight, width: element.getBoundingClientRect().width }
+    })
+    expect(typography.family).toContain('Inter Variable')
+    expect(typography.weight).toBe('850')
+    expect(typography.width).toBeLessThan(1440)
+    const nameBounds = await title.locator('span').evaluateAll((spans) => spans.map((span) => span.getBoundingClientRect()))
+    expect(nameBounds[0].left).toBeLessThanOrEqual(45)
+    expect(Math.max(...nameBounds.map((box) => box.right))).toBeLessThanOrEqual(1440)
+
+    const photoWidths = await hero.locator('.photo').evaluateAll((photos) => photos.map((photo) => photo.getBoundingClientRect().width))
+    expect(photoWidths[1]).toBeGreaterThan(photoWidths[0])
+    expect(photoWidths[0]).toBeGreaterThan(photoWidths[2])
+    expect(photoWidths[3]).toBeGreaterThan(photoWidths[2])
+    expect(photoWidths[2] / photoWidths[1]).toBeCloseTo(0.6, 2)
+  } finally {
+    releasePhoto()
+    await page.unrouteAll({ behavior: 'wait' })
+  }
 })
 
 const languages = [['en', 'English'], ['fr', 'Français'], ['uk', 'Українська'], ['ru', 'Русский']] as const
