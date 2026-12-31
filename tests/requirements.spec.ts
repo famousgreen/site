@@ -8,9 +8,11 @@ test('homepage uses real optimized photos and required section order', async ({ 
   await expect(page.locator('.photo-grid .photo')).toHaveCount(4)
   const sections = await page.locator('main > section').evaluateAll((nodes) => nodes.map((node) => node.id || node.className))
   expect(sections.slice(0, 3)).toEqual(['top', 'work', 'about'])
-  const imageUrls = await page.locator('main img').evaluateAll((images) => images.map((image) => image.getAttribute('src')))
-  expect(imageUrls.some((src) => src?.includes('/images/portfolio/'))).toBe(false)
-  expect(imageUrls.every((src) => src?.includes('/images/hanna/'))).toBe(true)
+  const validImages = await page.locator('main img').evaluateAll((images) => images.every((image) => {
+    const src = image.getAttribute('src') ?? ''
+    return image.closest('.shoot-rail') ? /^\/images\/gallery\/[a-z]+\/\d+-640\.webp$/.test(src) : src.startsWith('/images/hanna/')
+  }))
+  expect(validImages).toBe(true)
 })
 
 test('Russian tariffs and reportage copy are exact', async ({ page }) => {

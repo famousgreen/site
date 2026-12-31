@@ -40,6 +40,10 @@ for (const width of [320, 390, 699, 700, 768, 900, 979, 980, 1440, 1920, 2200, 2
     await page.goto(url)
     await expect(page.locator('.hero .photo')).toHaveCount(4)
     await page.evaluate(() => document.fonts.ready)
+    for (const image of await page.locator('.hero .photo img').all()) {
+      await image.scrollIntoViewIfNeeded()
+      await image.evaluate((img) => img.decode())
+    }
     for (const [lang, language] of languages) {
       await page.getByRole('button', { name: language, exact: true }).click()
       await expect(page.locator('html')).toHaveAttribute('lang', lang)
