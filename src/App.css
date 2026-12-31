@@ -1067,11 +1067,36 @@ picture img { width: 100%; }
 .shoot-card > header span { padding-top: 7px; color: var(--quiet); font-family: var(--mono); font-size: 10px; }
 .shoot-card h3 { margin: 0; font-size: clamp(40px, 11vw, 92px); font-weight: 850; line-height: .86; letter-spacing: -.06em; text-transform: uppercase; }
 .shoot-card > p { max-width: 46ch; margin: 22px 0 30px 38px; color: #3d3a36; }
-.shoot-rail { display: flex; gap: 10px; margin: 0 -16px 36px; padding: 0 16px 8px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
-.shoot-rail::-webkit-scrollbar { display: none; }
-.shoot-rail picture { flex: 0 0 68vw; height: 62vw; overflow: hidden; scroll-snap-align: start; }
-.shoot-rail picture:nth-child(even) { flex-basis: 50vw; }
-.shoot-rail img { height: 100%; object-fit: cover; }
+.shoot-gallery { margin-bottom: 36px; }
+.shoot-rail-controls { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-bottom: 8px; }
+.shoot-rail-controls span { margin-inline-end: auto; color: var(--quiet); font: 11px var(--mono); }
+.shoot-rail-controls button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--quiet);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+.shoot-rail-controls button[aria-disabled='true'] { opacity: .42; cursor: default; }
+.shoot-rail-controls button svg { width: 19px; height: 19px; }
+.shoot-rail {
+  margin-inline: -16px;
+  padding-bottom: 8px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: 16px;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+}
+.shoot-rail:focus-visible, .shoot-rail-controls button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.shoot-rail-track { display: flex; gap: 10px; margin: 0; padding: 0 16px; width: max-content; list-style: none; }
+.shoot-rail-track li { flex: 0 0 auto; width: 68vw; height: 62vw; scroll-snap-align: start; background: #d9d5ce; }
+.shoot-rail-track li:nth-child(even) { width: 50vw; }
+.shoot-rail img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .package-block { margin-left: 38px; }
 .package-block h4 { margin: 0 0 12px; color: var(--quiet); font-family: var(--mono); font-size: 10px; font-weight: 400; text-transform: uppercase; }
 .packages { display: grid; gap: 8px; margin-bottom: 20px; }
@@ -1143,9 +1168,11 @@ footer nav { display: grid; gap: 8px; }
   .photo-3 picture { aspect-ratio: 3 / 4; }
   .shoot-card > header { grid-template-columns: 80px 1fr; }
   .shoot-card > p, .package-block { margin-left: 104px; }
-  .shoot-rail { margin-inline: 104px 0; padding-inline: 0; }
-  .shoot-rail picture { flex-basis: min(38vw, 500px); height: min(48vw, 580px); }
-  .shoot-rail picture:nth-child(even) { flex-basis: min(29vw, 390px); }
+  .shoot-gallery { margin-inline-start: 104px; }
+  .shoot-rail { margin-inline: 0; scroll-padding-inline: 0; }
+  .shoot-rail-track { padding-inline: 0; }
+  .shoot-rail-track li { width: min(38vw, 500px); height: min(48vw, 580px); }
+  .shoot-rail-track li:nth-child(even) { width: min(29vw, 390px); }
   .shoot-reportage { margin-inline: -40px; padding-inline: 40px; }
   .packages { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; }
   .about { grid-template-columns: 1fr 1fr; padding: 120px 40px; align-items: center; }

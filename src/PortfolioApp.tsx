@@ -8,6 +8,7 @@ import type { Dict, Lang, ShootType } from './i18n'
 import { About, Cases, StoryViewer } from './stories'
 import type { StoryId } from './stories'
 import { PhotoGallery } from './PhotoGallery'
+import { ShootRail } from './ShootRail'
 import { useGallery } from './gallery'
 import { CONTACT_EMAIL, mailtoHref, isFrenchContentPath, serviceByPath, servicePathByShoot, siteContent, siteOrigin } from './site'
 import type { ServicePage as ServicePageData } from './site'
@@ -33,13 +34,6 @@ const contactMethods = ['whatsapp', 'telegram', 'email', 'instagram'] as const
 type ContactMethod = (typeof contactMethods)[number]
 const methodNames: Record<ContactMethod, string> = { whatsapp: 'WhatsApp', telegram: 'Telegram', email: 'Email', instagram: 'Instagram' }
 const storyIds: StoryId[] = ['portrait', 'wedding', 'couple', 'family']
-const shootPhotos: Record<ShootType, string[]> = {
-  individual: ['individual-city', 'individual-noir', 'individual-red', 'individual-light', 'individual-fountain'],
-  couple: ['couple-eiffel', 'couple-close', 'couple-bench', 'couple-distance', 'couple-hands'],
-  family: ['family-walk', 'family-portrait', 'family-detail', 'family-street', 'family-shadow'],
-  reportage: [],
-}
-
 const readStory = (): StoryId | null => {
   const match = window.location.hash.match(/^#case\/([a-z]+)(?:\/photo\/\d{3})?$/)
   return match && (storyIds as string[]).includes(match[1]) ? match[1] as StoryId : null
@@ -139,7 +133,7 @@ function Footer({ t }: { t: Dict }) {
   )
 }
 
-function ShootSection({ t, onBook }: { t: Dict; onBook: (shoot: ShootType) => void }) {
+function ShootSection({ t, lang, onBook }: { t: Dict; lang: Lang; onBook: (shoot: ShootType) => void }) {
   return (
     <section className="work" id="work" aria-labelledby="work-title">
       <p className="label">{t.shootsLabel}</p>
@@ -151,11 +145,7 @@ function ShootSection({ t, onBook }: { t: Dict; onBook: (shoot: ShootType) => vo
             <article className={`shoot-card shoot-${id}`} key={id}>
               <header><span>0{index + 1}</span><h3>{shoot.name}</h3></header>
               <p>{shoot.desc}</p>
-              {shootPhotos[id].length > 0 && (
-                <div className="shoot-rail" aria-label={`${shoot.name} portfolio`}>
-                  {shootPhotos[id].map((photo, photoIndex) => <Picture key={photo} name={photo} alt={`${shoot.name}, ${photoIndex + 1}`} />)}
-                </div>
-              )}
+              {id !== 'reportage' && <ShootRail group={id} name={shoot.name} lang={lang} />}
               <div className="package-block">
                 <h4>{t.details}</h4>
                 <div className="packages">
@@ -365,7 +355,7 @@ function Portfolio({ t, lang, onLang }: { t: Dict; lang: Lang; onLang: (lang: La
             <div className="photo-grid">{heroPhotos.map((photo, index) => <figure className={`photo photo-${index + 1}`} key={photo.name}><Picture name={photo.name} alt={t.hero.alts[index]} loading={index < 2 ? 'eager' : 'lazy'} /><figcaption><span className="photo-n">{String(index + 1).padStart(2, '0')} / 04</span> {photo.caption}</figcaption></figure>)}</div>
           </div>
         </section>
-        <ShootSection t={t} onBook={open} />
+        <ShootSection t={t} lang={lang} onBook={open} />
         <About lang={lang} onBook={() => open()} />
         <Cases lang={lang} onOpen={openStory} />
         <section className="closing"><h2>{t.closing.title}</h2><button className="primary-cta light" type="button" onClick={() => open()}>{t.closing.cta}<ArrowUpRight aria-hidden="true" /></button></section>

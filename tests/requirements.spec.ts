@@ -113,7 +113,9 @@ for (const width of [320, 390, 768]) {
       const strip = strips.nth(index)
       await strip.scrollIntoViewIfNeeded()
       const images = strip.locator('img')
-      for (let imageIndex = 0; imageIndex < await images.count(); imageIndex += 1) {
+      const count = await images.count()
+      // Check the start, middle and end at each width; the rail suite decodes the full catalog.
+      for (const imageIndex of new Set([0, Math.floor(count / 2), count - 1])) {
         const image = images.nth(imageIndex)
         await image.scrollIntoViewIfNeeded()
         await expect.poll(() => image.evaluate((element) => element.complete && element.naturalWidth > 0)).toBe(true)
